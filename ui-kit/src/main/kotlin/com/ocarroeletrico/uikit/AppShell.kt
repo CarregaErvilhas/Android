@@ -23,7 +23,6 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.layout.ListPane
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.ExperimentalMaterial3AdaptiveNavigationSuiteApi
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -95,8 +94,8 @@ fun BrandListDetail(
     ListDetailPaneScaffold(
         modifier = modifier,
         directive = navigator.scaffoldDirective,
-        value = navigator.scaffoldValue,
-        listPane = { AnimatedPane { ListPane(navigator) { list() } } },
+        scaffoldState = navigator.scaffoldState,
+        listPane = { AnimatedPane { list() } },
         detailPane = { AnimatedPane { detail() } },
     )
 }

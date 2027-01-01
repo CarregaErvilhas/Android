@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -155,7 +156,7 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
             onSelect = { tab = it; openGuide = null },
             modifier = Modifier.fillMaxSize().background(brand.appBackground),
         ) {
-            Column(Modifier.fillMaxSize().background(brand.appBackground)) {
+            Column(Modifier.fillMaxSize().background(brand.appBackground).safeDrawingPadding()) {
                 // Top bar: mascot, title, Ask AI and Settings. No vehicle chip: this app is about the home.
                 Row(
                     modifier = Modifier
