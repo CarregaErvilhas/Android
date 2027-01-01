@@ -137,7 +137,10 @@ class CacheJanitor(
 
     private fun entries(kind: CacheKind, now: Long): List<File> =
         dir(kind).listFiles()?.filter { f ->
-            f.isFile && !f.name.endsWith(".tmp") && runCatching { now <= expireAtOf(f) }.getOrDefault(false)
+            f.isFile && !f.name.endsWith(".tmp") && runCatching {
+                val expireAt = expireAtOf(f)
+                expireAt != null && now <= expireAt
+            }.getOrDefault(false)
         }.orEmpty()
 
     private fun expireAtOf(file: File): Long? {
