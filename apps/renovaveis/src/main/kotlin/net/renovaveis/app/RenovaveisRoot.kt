@@ -154,6 +154,8 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
 
     BrandTheme(theme = state.theme, highContrast = state.highContrast) {
         val brand = LocalBrandColors.current
+        // Resolved in composable scope so the click callback never reads resources from a stale context.
+        val defaultQuestion = stringResource(R.string.ai_default_question)
         // Saveable: rotating the phone keeps the tab and the guide being read.
         var tab by rememberSaveable { mutableStateOf("guias") }
         var sheet by remember { mutableStateOf<String?>(null) }
@@ -195,7 +197,7 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
                     }
                     TextButton(
                         onClick = {
-                            state.aiQuestion = context.getString(R.string.ai_default_question)
+                            state.aiQuestion = defaultQuestion
                             state.aiMode = PromptMode.Eli5
                             state.aiOpen = true
                         },
