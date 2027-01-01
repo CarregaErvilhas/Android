@@ -93,8 +93,11 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                 val chargers = state.chargers
                 if (chargers == null) {
                     BrandCard {
-                        Column(Modifier.padding(14.dp)) {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Text(stringResource(if (state.chargersTried) R.string.postos_offline else R.string.postos_loading), color = LocalBrandColors.current.ink)
+                            if (state.chargersTried) {
+                                OutlinedButton(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
+                            }
                         }
                     }
                     return@Column
@@ -121,13 +124,16 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     "quest" -> pool.filter { it.id in missionIds }
                     else -> pool
                 }
-                val sorted = when {
-                    tokens.isNotEmpty() -> pool.sortedBy { it.id }
-                    filter == "cheapest" || filter == "all" -> pool.sortedWith(
+                val sorted = when (filter) {
+                    "cheapest", "all" -> pool.sortedWith(
                         compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
                             .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                            .thenBy { it.id }
                     )
-                    else -> pool.sortedBy { site -> position?.let { metresBetween(it, site.at) } ?: 0.0 }
+                    else -> pool.sortedWith(
+                        compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                            .thenBy { it.id }
+                    )
                 }
 
                 if (sorted.isEmpty()) {
@@ -260,7 +266,14 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
         }
 
         if (state.stationTab == "precos") {
-            if (siteQuote == null) {
+            if (siteQuote == null && state.quoteFailed) {
+                BrandCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.error_generic), color = brand.ink)
+                        OutlinedButton(onClick = { state.retryQuote() }) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+            } else if (siteQuote == null) {
                 BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.station_no_price), color = brand.ink) } }
             } else if (!siteQuote.found) {
                 BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.station_not_found), color = brand.ink) } }

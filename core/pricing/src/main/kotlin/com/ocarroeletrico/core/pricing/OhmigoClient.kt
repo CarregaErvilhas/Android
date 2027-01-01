@@ -120,6 +120,7 @@ data class SiteQuote(
     val sockets: List<JsonObject>,
     val status: String?,
     val total: Double?,
+    val totalDetail: JsonObject? = null,
     val pointId: String?,
     val kw: Double?,
     val connector: String?,
@@ -131,6 +132,7 @@ data class SiteQuote(
     val promos: JsonArray?,
     val cemeUnavailable: Boolean,
 ) {
+    val totalComplete: Boolean? get() = totalDetail?.bool("complete")
     fun split(myTariffIds: List<String> = emptyList()): WalletSplit = splitOptions(options, myTariffIds)
 }
 
@@ -170,7 +172,8 @@ data class QuoteResponse(
                 assumptions = (o["assumptions"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty(),
                 sockets = (o["sockets"] as? JsonArray)?.filterIsInstance<JsonObject>().orEmpty(),
                 status = o.str("status"),
-                total = o.dbl("total"),
+                total = (o["total"] as? JsonObject)?.dbl("eur") ?: o.dbl("total"),
+                totalDetail = o["total"] as? JsonObject,
                 pointId = o.str("pointId"),
                 kw = o.dbl("kw"),
                 connector = o.str("connector"),

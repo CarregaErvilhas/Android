@@ -11,6 +11,7 @@
     <string name="uikit_ai_unavailable">No app took the text. It is now on the clipboard.</string>
     <string name="uikit_vehicle_next">Next vehicle</string>
     <string name="uikit_vehicle_previous">Previous vehicle</string>
+    <string name="uikit_vehicle_default">Car</string>
     <string name="uikit_open_garage">Open garage</string>
     <string name="uikit_mode_label">Mode</string>
     <string name="uikit_mode_simple">Simple</string>

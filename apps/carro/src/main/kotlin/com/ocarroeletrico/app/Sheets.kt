@@ -74,7 +74,7 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
                 lang = lang,
                 onCancel = { editing = null; isNew = false },
                 onSave = { updated ->
-                    if (isNew) state.garage.add(updated) else state.garage.update(updated)
+                    if (isNew && state.garage.all.none { it.id == updated.id }) state.garage.add(updated) else state.garage.update(updated)
                     state.commitGarage()
                     editing = null
                     isNew = false
@@ -94,8 +94,9 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
                 state.commitGarage()
             }) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val defaultCar = stringResource(com.ocarroeletrico.uikit.R.string.uikit_vehicle_default)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(vehicle.displayName, style = MaterialTheme.typography.titleMedium, color = brand.ink, modifier = Modifier.weight(1f))
+                        Text(vehicle.displayName(defaultCar), style = MaterialTheme.typography.titleMedium, color = brand.ink, modifier = Modifier.weight(1f))
                         if (selected) StatusPill(stringResource(R.string.garagem_selected), BrandPalette.ohmigo)
                     }
                     Text(
@@ -162,10 +163,16 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
                         from != null -> stringResource(R.string.garagem_year_open, from)
                         else -> ""
                     }
+                    val alreadyInGarage = vehicle != null && state.garage.all.any { it.id == vehicle.id }
                     val full = state.garage.size >= Garage.MAX_VEHICLES
-                    BrandCard(Modifier.clickable(enabled = vehicle != null && !full) {
-                        if (vehicle != null && !full) {
-                            state.garage.add(vehicle)
+                    BrandCard(Modifier.clickable(enabled = vehicle != null && (alreadyInGarage || !full)) {
+                        if (vehicle != null) {
+                            if (alreadyInGarage) {
+                                state.garage.select(vehicle.id)
+                            } else if (!full) {
+                                state.garage.add(vehicle)
+                                state.garage.select(vehicle.id)
+                            }
                             state.commitGarage()
                             browsing = false
                             openModel = null

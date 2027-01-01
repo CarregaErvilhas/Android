@@ -7,7 +7,7 @@
     <string name="mode_complete_label">Vista: Completa</string>
     <string name="profile_title">Perfil e definições</string>
 
-    <!-- Separadores -->
+    <!-- Tabs -->
     <string name="tab_carregar">Carregar</string>
     <string name="tab_boa_hora">Boa Hora?</string>
     <string name="tab_duvidas">Dúvidas</string>
@@ -16,7 +16,7 @@
     <string name="tab_guias">Guias &amp; Lei</string>
     <string name="tab_comunidade">Comunidade</string>
 
-    <!-- Localização -->
+    <!-- Location -->
     <string name="where_am_i">Onde estou</string>
     <string name="locating">A ver a tua zona…</string>
     <string name="location_rationale_title">A tua localização fica neste telemóvel</string>
@@ -26,7 +26,7 @@
     <string name="location_denied">Sem localização podes procurar por localidade, operador ou código.</string>
     <string name="open_settings">Abrir definições</string>
 
-    <!-- Modo Simples: Carregar -->
+    <!-- Simple mode: Charge -->
     <string name="simple_carregar_title">Precisas de carregar agora?</string>
     <string name="simple_carregar_sub">Escolhi o posto perto de ti com o preço mais baixo, já com a conta toda feita.</string>
     <string name="simple_best_now">Melhor escolha agora</string>
@@ -43,7 +43,7 @@
     <string name="simple_km_away">A %1$s km</string>
     <string name="simple_km_away_m">A %1$d m</string>
 
-    <!-- Modo Simples: Boa Hora? -->
+    <!-- Simple mode: Good time? -->
     <string name="simple_hora_title_cheap">Sim, a luz está barata neste momento</string>
     <string name="simple_hora_title_pricey">A luz está cara neste momento</string>
     <string name="simple_hora_title_fair">A luz está a um preço razoável</string>
@@ -62,7 +62,7 @@
     <string name="semaforo_fixed_tariff_note">Se tens preço fixo em casa, pagas o mesmo a qualquer hora.</string>
     <string name="semaforo_price_mwh">%1$s €/MWh</string>
 
-    <!-- Modo Simples: Dúvidas -->
+    <!-- Simple mode: Doubts -->
     <string name="duvidas_title">Dúvidas do dia a dia</string>
     <string name="duvidas_sub">Respostas diretas numa frase, sem juridiquês nem siglas.</string>
     <string name="duvida1_verdict">Sim, a lei dá-te esse direito</string>
@@ -79,7 +79,7 @@
     <string name="ai_cartoes">Pedir à IA para explicar em 1 minuto</string>
     <string name="ai_80" formatted="false">Perguntar à IA porque é que 80% chega numa viagem</string>
 
-    <!-- Modo Completo: Postos -->
+    <!-- Complete mode: Stations -->
     <string name="postos_title">Postos</string>
     <string name="postos_banner_who">Postos PT · com o Ohmi e o Pic</string>
     <string name="postos_banner_line">Locais do Postos PT. Custo calculado pelo motor único do ohmigo.</string>
@@ -112,7 +112,7 @@
     <string name="status_other">Outro</string>
     <string name="station_detail_pick">Escolhe um posto para ver os preços e comentários.</string>
 
-    <!-- Modo Completo: Preços & OMIE -->
+    <!-- Complete mode: Prices & OMIE -->
     <string name="omie_title">Preços &amp; OMIE</string>
     <string name="omie_banner_who">Comparador CEME · Mercado Ibérico</string>
     <string name="omie_banner_line">Preços de mercado, o simulador CEME e a tua carteira, no mesmo sítio.</string>
@@ -148,7 +148,7 @@
     <string name="wallet_kind_adhoc">Cartão bancário no posto</string>
     <string name="simulador_ai">Perguntar à IA: comparar um tarifário fixo com um indexado</string>
 
-    <!-- Modo Completo: Guias & Lei -->
+    <!-- Complete mode: Guides & Law -->
     <string name="guias_title">Guias &amp; Lei</string>
     <string name="guias_banner_who">Voltaria · com O Carro Elétrico e Renováveis</string>
     <string name="guias_banner_line">Eu guardo as regras e os dados dos carros. Cada facto traz o artigo da lei.</string>
@@ -174,7 +174,7 @@
     <string name="guia_ai_eli5_hint">Explica este guia de forma simples, sem siglas.</string>
     <string name="guia_ai_full_hint">Resume este guia com os números, prazos e a lei.</string>
 
-    <!-- Modo Completo: Comunidade -->
+    <!-- Complete mode: Community -->
     <string name="comunidade_title">Comunidade</string>
     <string name="comunidade_banner_who">olh\'o\'posto · Comunidade</string>
     <string name="comunidade_banner_line">Junta fotos ou responde a dúvidas quando estás parado. Sem GPS em segundo plano.</string>
@@ -202,12 +202,12 @@
     <string name="comunidade_photo_clean">Foto limpa: sem EXIF, sem Ultra HDR, nada depois do fim da imagem.</string>
     <string name="comunidade_photo_dirty">Esta foto ainda traz metadados e tem de ser limpa antes do envio.</string>
     <string name="comunidade_photo_clean_btn">Limpar a foto</string>
-    <string name="comunidade_photo_ready">Foto limpa e pronta a enviar no olh\'o\'posto.</string>
+    <string name="comunidade_photo_ready">Verificação de metadados concluída. Continua no olh\'o\'posto no navegador para enviar a foto e desfocar caras e matrículas.</string>
     <string name="comunidade_photo_continue">Continuar no olh\'o\'posto</string>
     <string name="comunidade_photo_not_jpeg">Só fotos JPEG podem ser limpas aqui. Escolhe um JPEG, ou envia outro formato diretamente no olh\'o\'posto.</string>
     <string name="comunidade_photo_unreadable">Não foi possível ler esta foto.</string>
 
-    <!-- Garagem -->
+    <!-- Garage -->
     <string name="garagem_title">Garagem</string>
     <string name="garagem_hint">Desliza o chip da barra de cima para trocar de carro. Toca nele para abrir esta garagem.</string>
     <string name="garagem_empty">Ainda não há veículos. Junta um do catálogo do Voltaria ou cria-o à mão.</string>
@@ -236,7 +236,7 @@
     <string name="garagem_save_failed">Não foi possível guardar a garagem neste telemóvel. A alteração fica só até a app fechar.</string>
     <string name="garagem_invalid">Confirma os números: bateria 0,1–250 kWh, AC 1–43 kW, DC 1–500 kW, volts 200–1000, e objetivo acima do início.</string>
 
-    <!-- Sobre / O grupo -->
+    <!-- About / The group -->
     <string name="sobre_title">Sobre / O grupo</string>
     <string name="sobre_lead">O Carro Elétrico é uma ferramenta comunitária para quem conduz e para quem vive em Portugal. Explica a mobilidade elétrica e a energia em casa com a lei e a fonte.</string>
     <string name="sobre_privacy_title">Os nossos compromissos de privacidade</string>
@@ -255,13 +255,13 @@
     <string name="sobre_open_site">Abrir o site</string>
     <string name="sobre_repo">Código no GitHub</string>
 
-    <!-- Atualizações -->
+    <!-- Updates -->
     <string name="update_available">Há uma versão nova %1$s</string>
     <string name="update_later">Agora não</string>
     <string name="update_install">Instalar</string>
     <string name="update_failed">Não foi possível instalar a atualização. Verifica a ligação e tenta de novo.</string>
 
-    <!-- Gerais -->
+    <!-- Generic -->
     <string name="error_generic">Algo correu mal. Tenta de novo.</string>
     <string name="back">Voltar</string>
     <string name="loading">A carregar</string>
@@ -272,6 +272,13 @@
     <string name="ai_context_duvidas">carregar um carro elétrico em Portugal</string>
     <string name="ai_context_omie">tarifários CEME e preços OMIE</string>
     <string name="ai_context_station">carregar neste posto em Portugal</string>
+    <string name="ai_q_carregar">Como escolho onde carregar o meu carro elétrico em Portugal?</string>
+    <string name="ai_q_boa_hora">Quando é que a eletricidade está mais barata para carregar o carro?</string>
+    <string name="ai_q_duvidas">O que preciso de saber para carregar um carro elétrico em casa e na rua?</string>
+    <string name="ai_q_precos">Qual é a diferença entre um tarifário CEME fixo e um indexado ao OMIE?</string>
+    <string name="ai_q_guias">O que diz a lei portuguesa sobre carregar um carro elétrico em casa?</string>
+    <string name="ai_q_comunidade">Como posso ajudar a comunidade olh\'o\'posto?</string>
+    <string name="ai_q_default">Ajuda-me com o meu carro elétrico em Portugal.</string>
 
     <string name="option_kind_ceme">Cartão CEME</string>
     <string name="option_kind_adhoc">Multibanco / TPA</string>

@@ -202,7 +202,7 @@
     <string name="comunidade_photo_clean">Photo clean: no EXIF, no Ultra HDR, nothing after the end of the image.</string>
     <string name="comunidade_photo_dirty">This photo still carries metadata and must be cleaned before sending.</string>
     <string name="comunidade_photo_clean_btn">Clean the photo</string>
-    <string name="comunidade_photo_ready">Photo clean and ready to upload on olh\'o\'posto.</string>
+    <string name="comunidade_photo_ready">Metadata check passed. Continue on olh\'o\'posto in the browser to upload the photo and blur faces and number plates.</string>
     <string name="comunidade_photo_continue">Continue on olh\'o\'posto</string>
     <string name="comunidade_photo_not_jpeg">Only JPEG photos can be cleaned here. Choose a JPEG, or upload another format directly on olh\'o\'posto.</string>
     <string name="comunidade_photo_unreadable">Could not read this photo.</string>
@@ -272,6 +272,13 @@
     <string name="ai_context_duvidas">charging an electric car in Portugal</string>
     <string name="ai_context_omie">CEME tariffs and OMIE prices</string>
     <string name="ai_context_station">charging at this station in Portugal</string>
+    <string name="ai_q_carregar">How do I choose where to charge my electric car in Portugal?</string>
+    <string name="ai_q_boa_hora">When is electricity cheapest to charge an electric car in Portugal?</string>
+    <string name="ai_q_duvidas">What do I need to know to charge an electric car at home and on the street?</string>
+    <string name="ai_q_precos">What is the difference between a fixed CEME tariff and one indexed to OMIE?</string>
+    <string name="ai_q_guias">What does Portuguese law say about charging an electric car at home?</string>
+    <string name="ai_q_comunidade">How can I help the olh\'o\'posto community?</string>
+    <string name="ai_q_default">Help me with my electric car in Portugal.</string>
 
     <string name="option_kind_ceme">CEME card</string>
     <string name="option_kind_adhoc">Bank card / TPA</string>

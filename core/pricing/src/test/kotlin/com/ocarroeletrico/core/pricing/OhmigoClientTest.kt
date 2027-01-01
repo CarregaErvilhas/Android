@@ -132,6 +132,8 @@ class OhmigoClientTest {
         assertEquals("Galp Power OPC", site.operator)
         assertEquals("edp-mt-x", site.headline?.tariffId)
         assertEquals(4.62, site.headline?.total!!, 0.0)
+        assertEquals(4.62, site.total!!, 0.0)
+        assertEquals(true, site.totalComplete)
         assertEquals("galp-mt-y", site.best?.tariffId)
         assertTrue(site.assumptions.isNotEmpty())
         val split = site.split(listOf("edp-mt-x"))
@@ -202,7 +204,7 @@ class OhmigoClientTest {
                  {"kind":"adhoc","label":"Multibanco no posto","total":6.00,"yours":false}
                ],
                "assumptions":["Bateria de 58 kWh, de 20 % a 80 %"],
-               "session":{"minutes":24,"kwhBilled":34.8},"pointId":"P1","kw":50,"connector":"CCS","plug":"CCS","dc":true,"regime":"mobie","status":"available","total":4.62,"opc":{"REGULAR":{"flat":[0.05]}},
+               "session":{"minutes":24,"kwhBilled":34.8},"pointId":"P1","kw":50,"connector":"CCS","plug":"CCS","dc":true,"regime":"mobie","status":"available","total":{"eur":4.62,"low":4.62,"high":4.62,"complete":true},"opc":{"REGULAR":{"flat":[0.05]}},
                "sockets":[]},
               {"siteId":"NON-EXISTENT-SITE","found":false,"operator":null,"address":null,"city":null,"region":null,"headline":null,"best":null,"options":[],"assumptions":[],"sockets":[]}
             ]}

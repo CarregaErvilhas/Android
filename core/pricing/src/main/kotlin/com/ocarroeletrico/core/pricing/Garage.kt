@@ -63,7 +63,8 @@ data class Vehicle(
     val catalogue: CatalogueRef? = null,
 ) {
     val custom: Boolean get() = catalogue == null
-    val displayName: String get() = nickname?.takeIf { it.isNotBlank() } ?: catalogue?.let { "${it.brand} ${it.model}" } ?: "Carro"
+    val displayName: String get() = displayName("Carro")
+    fun displayName(fallback: String): String = nickname?.takeIf { it.isNotBlank() } ?: catalogue?.let { "${it.brand} ${it.model}" } ?: fallback
 
     /**
      * The only shape that leaves the phone. Values are clamped to what the API accepts, so a

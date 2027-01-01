@@ -23,7 +23,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 | `core/oop` | Plain Kotlin. olh'o'posto station detail and comments loaded only on open, `#CaçaAosPostos` missions, photo cleaning (`PhotoFile`, `Mosaic`, `Sending`, `Answering`). |
 | `ui-kit` | Compose Material 3 Adaptive: theme (system/light/dark + high contrast), Nunito, the 9 mascots as vectors 56–76 dp, swipeable vehicle chip, `NavigationSuiteScaffold` + `ListDetailPaneScaffold`, `KeystoreVault` (StrongBox → TEE), `AgentLauncherSheet`, `DirectUpdater`. |
 | `apps/*` | The three apps. |
-| `scripts/` | `build-voltaria-bundle.py` (builds the seed from `voltaria/`), `check-wrapper.sh`, `check-structure.py`. |
+| `scripts/` | `build-voltaria-bundle.py` (builds the seed from `voltaria/`), `check-wrapper.sh`, `check-structure.py`, `new-key.sh` (creates a per-app signing key and uploads it to GitHub). |
 
 ## Decisions
 
@@ -58,13 +58,13 @@ python3 scripts/build-voltaria-bundle.py --check
 ## Signing
 
 Each app has its own release key, kept out of this repository (`*.p12`, `*.jks` and `*.keystore` are
-git-ignored) and in the `android-release` environment of the repository:
+git-ignored) and stored in its own `main`-only GitHub Actions environment (`android-release-<app>`):
 
-| App | Key | Note |
-| --- | --- | --- |
-| O Carro Elétrico (`carro`) | `carro.p12` | New key, to be created by the maintainer before the first release. |
-| Renováveis (`renovaveis`) | `renovaveis.p12` | New key, to be created by the maintainer before the first release. |
-| Cabo Solto (`cabosolto`) | `cabosolto.p12` | **Must be the existing Cabo Solto key.** Phones only accept an update signed with the same key as the installed app. |
+| App | Key | Environment | Note |
+| --- | --- | --- | --- |
+| O Carro Elétrico (`carro`) | `carro.p12` | `android-release-carro` | New key: run `scripts/new-key.sh carro` once on your own computer before the first release. |
+| Renováveis (`renovaveis`) | `renovaveis.p12` | `android-release-renovaveis` | New key: run `scripts/new-key.sh renovaveis` once on your own computer before the first release. |
+| Cabo Solto (`cabosolto`) | `cabosolto.p12` | `android-release-cabosolto` | **Must be the existing Cabo Solto key** (`new-key.sh` refuses `cabosolto`). Phones only accept an update signed with the same key as the installed app. |
 
 There are no signing keys in the repository or in CI yet: `android.yml` builds and lints unsigned
 release APKs for testing. Release workflows will sign with `zipalign`/`apksigner` outside Gradle, as

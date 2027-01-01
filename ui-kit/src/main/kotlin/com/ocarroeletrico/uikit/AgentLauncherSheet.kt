@@ -56,8 +56,12 @@ object AgentIntents {
             if (packageName != null) setPackage(packageName)
         }
 
-    /** Opens [app] with the prompt. Returns false when nothing could take it (then copy to the clipboard). */
+    /**
+     * Opens [app] with the prompt. Copies the prompt to the clipboard first so apps that ignore
+     * long `EXTRA_TEXT` (and web-only assistants) still let the person paste it in one tap.
+     */
     fun launch(context: Context, app: AiApp, prompt: String): Boolean {
+        copy(context, prompt)
         if (app.packageName != null) {
             val direct = sendIntent(prompt, app.packageName)
             if (direct.resolveActivity(context.packageManager) != null) {
@@ -70,8 +74,9 @@ object AgentIntents {
                     // fall through to the share sheet
                 }
             }
+            return shareChooser(context, prompt)
         }
-        return shareChooser(context, prompt)
+        return openWeb(context, app.url) || shareChooser(context, prompt)
     }
 
     /** Android's own share sheet: any app, including ones not in the catalogue. */

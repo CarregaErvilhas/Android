@@ -20,6 +20,13 @@ import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 
+/** Result of reading an encrypted entry, keeping missing entries distinct from transient Keystore/I/O failures. */
+sealed class VaultRead {
+    data class Found(val value: String) : VaultRead()
+    object Missing : VaultRead()
+    object Error : VaultRead()
+}
+
 /**
  * Small encrypted store for the few secrets and personal choices that stay on the phone: the
  * olh'o'posto token, the Garage (with vehicle nicknames), the Wallet and unsent drafts.
@@ -42,17 +49,19 @@ class KeystoreVault(
      * "software" when the key is not hardware-backed, "unknown" when it cannot be verified.
      */
     val securityLevel: String
-        get() = runCatching {
-            val key = key()
-            val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE).getKeySpec(key, KeyInfo::class.java) as KeyInfo
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                when (info.securityLevel) {
-                    KeyProperties.SECURITY_LEVEL_STRONGBOX -> "strongbox"
-                    KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "tee"
-                    else -> "software"
-                }
-            } else if (info.isInsideSecureHardware) "tee" else "software"
-        }.getOrDefault("unknown")
+        get() = synchronized(lock) {
+            runCatching {
+                val key = key()
+                val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE).getKeySpec(key, KeyInfo::class.java) as KeyInfo
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    when (info.securityLevel) {
+                        KeyProperties.SECURITY_LEVEL_STRONGBOX -> "strongbox"
+                        KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "tee"
+                        else -> "software"
+                    }
+                } else if (info.isInsideSecureHardware) "tee" else "software"
+            }.getOrDefault("unknown")
+        }
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -125,25 +134,28 @@ class KeystoreVault(
     }
 
     /**
-     * The stored value, or null when missing or unreadable. The file is deleted only when it is
-     * confirmed undecryptable (key invalidated, authentication tag mismatch); a transient I/O or
-     * Keystore failure keeps it for a later try.
+     * Reads [name], distinguishing [VaultRead.Missing] from a transient Keystore/I/O [VaultRead.Error].
+     * The file is deleted only when it is confirmed undecryptable (key invalidated or bad GCM tag);
+     * a transient failure keeps the file intact so the caller never overwrites real data with empty defaults.
      */
-    fun get(name: String): String? = synchronized(lock) {
+    fun read(name: String): VaultRead = synchronized(lock) {
         val file = fileFor(name)
-        if (!file.isFile) return null
+        if (!file.isFile) return VaultRead.Missing
         try {
-            String(open(file.readBytes()), Charsets.UTF_8)
+            VaultRead.Found(String(open(file.readBytes()), Charsets.UTF_8))
         } catch (_: KeyPermanentlyInvalidatedException) {
             file.delete()
-            null
+            VaultRead.Missing
         } catch (_: AEADBadTagException) {
             file.delete()
-            null
+            VaultRead.Missing
         } catch (_: Exception) {
-            null
+            VaultRead.Error
         }
     }
+
+    /** Convenience accessor returning the stored value, or null when missing or unreadable. */
+    fun get(name: String): String? = (read(name) as? VaultRead.Found)?.value
 
     fun delete(name: String) {
         synchronized(lock) { fileFor(name).delete() }

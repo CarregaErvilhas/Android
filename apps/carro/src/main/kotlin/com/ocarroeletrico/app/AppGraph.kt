@@ -32,6 +32,7 @@ import com.ocarroeletrico.core.voltaria.VoltariaUpdater
 import com.ocarroeletrico.uikit.AppMode
 import com.ocarroeletrico.uikit.DirectUpdater
 import com.ocarroeletrico.uikit.ThemeChoice
+import com.ocarroeletrico.uikit.VaultRead
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -39,8 +40,11 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import java.io.File
+import java.time.Instant
+import java.time.OffsetDateTime
+import java.time.ZoneId
 
-/** One quarter-hour OMIE price: hour of the UTC day (0..23) and €/MWh. */
+/** One hour OMIE price: hour of the Europe/Lisbon day (0..23) and €/MWh. */
 data class HourPrice(val hour: Int, val price: Double)
 
 /** What the "Boa Hora?" and "Preços & OMIE" screens show, read from the CEME OMIE endpoints. */
@@ -80,7 +84,7 @@ class AppSettings(private val context: Context) {
         get() {
             if (Build.VERSION.SDK_INT >= 33) {
                 val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
-                if (locales != null && !locales.isEmpty) return locales[0].toLanguageTag()
+                return if (locales == null || locales.isEmpty) null else locales[0].toLanguageTag()
             }
             return prefs.getString("language", null)
         }
@@ -128,9 +132,15 @@ class AppGraph(val app: Application) {
     val directUpdater: DirectUpdater by lazy {
         DirectUpdater(app, "carro", BuildConfig.VERSION_NAME, UpdateSchedule(settings.installedAt(BuildConfig.VERSION_NAME)), etagClient)
     }
+    /** Process-scoped UI state so configuration changes (rotation, foldables) keep RAM-only state. */
+    val state: CarroState by lazy { CarroState(this) }
 
     @Volatile
     private var chargers: ChargerSet? = null
+    @Volatile
+    private var garageVaultUnavailable: Boolean = false
+    @Volatile
+    private var walletVaultUnavailable: Boolean = false
 
     fun loadBundle(): VoltariaBundle = store.load()
 
@@ -172,15 +182,47 @@ class AppGraph(val app: Application) {
 
     fun comments(stationId: String): CommentPage? = runCatching { oop.comments(stationId) }.getOrNull()
 
-    fun loadGarage(): Garage = vault.get("garage")?.let { runCatching { Garage.fromJson(it) }.getOrNull() } ?: Garage()
+    fun loadGarage(): Garage = when (val read = vault.read("garage")) {
+        is VaultRead.Found -> {
+            garageVaultUnavailable = false
+            runCatching { Garage.fromJson(read.value) }.getOrElse { Garage() }
+        }
+        VaultRead.Missing -> {
+            garageVaultUnavailable = false
+            Garage()
+        }
+        VaultRead.Error -> {
+            garageVaultUnavailable = true
+            Garage()
+        }
+    }
 
-    /** Returns false when the encrypted write failed; the caller keeps the edit in memory and says so. */
-    fun saveGarage(garage: Garage): Boolean = runCatching { vault.put("garage", garage.toJson()) }.isSuccess
+    /** Returns false when the encrypted write failed or the vault could not be unlocked on read. */
+    fun saveGarage(garage: Garage): Boolean {
+        if (garageVaultUnavailable) return false
+        return runCatching { vault.put("garage", garage.toJson()) }.isSuccess
+    }
 
-    fun loadWallet(): Wallet = vault.get("wallet")?.let { runCatching { Wallet.fromJson(it) }.getOrNull() } ?: Wallet()
+    fun loadWallet(): Wallet = when (val read = vault.read("wallet")) {
+        is VaultRead.Found -> {
+            walletVaultUnavailable = false
+            runCatching { Wallet.fromJson(read.value) }.getOrElse { Wallet() }
+        }
+        VaultRead.Missing -> {
+            walletVaultUnavailable = false
+            Wallet()
+        }
+        VaultRead.Error -> {
+            walletVaultUnavailable = true
+            Wallet()
+        }
+    }
 
-    /** Returns false when the encrypted write failed; the caller keeps the edit in memory and says so. */
-    fun saveWallet(wallet: Wallet): Boolean = runCatching { vault.put("wallet", wallet.toJson()) }.isSuccess
+    /** Returns false when the encrypted write failed or the vault could not be unlocked on read. */
+    fun saveWallet(wallet: Wallet): Boolean {
+        if (walletVaultUnavailable) return false
+        return runCatching { vault.put("wallet", wallet.toJson()) }.isSuccess
+    }
 
     /** Cache sweep on app open (before anything reads the cache). */
     fun sweepCache() = cache.sweep()
@@ -188,6 +230,7 @@ class AppGraph(val app: Application) {
     companion object {
         /** The app identity in its Voltaria bundle; a bundle for another app is refused. */
         const val APP_ID = "carro"
+        val LISBON_ZONE: ZoneId = ZoneId.of("Europe/Lisbon")
 
         private fun JsonObject.obj(key: String) = this[key] as? JsonObject
         private fun JsonObject.arr(key: String) = this[key] as? JsonArray
@@ -195,8 +238,8 @@ class AppGraph(val app: Application) {
 
         /**
          * Reads `current.price`, `cards.*.value`, `recent` quarters and futures from the CEME payloads.
-         * The `recent` tail holds yesterday and today: rows are kept with their UTC date until the
-         * day is chosen, so yesterday's evening prices never land in today's hourly chart.
+         * Timestamps are converted to `Europe/Lisbon` so summer time (WEST) matches local charging hours,
+         * and yesterday's evening prices never land in today's hourly chart.
          */
         fun parseOmie(stats: JsonObject, futures: JsonObject?): OmieSnapshot {
             val cards = stats.obj("cards")
@@ -204,10 +247,16 @@ class AppGraph(val app: Application) {
             val rows = stats.arr("recent")?.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val price = o.num("price") ?: return@mapNotNull null
-                val utc = (o["utc"] as? JsonPrimitive)?.contentOrNull
-                val date = utc?.substringBefore('T') ?: return@mapNotNull null
-                val hour = utc.substringAfter('T').take(2).toIntOrNull() ?: ((o.num("min") ?: 0.0) / 60.0).toInt()
-                Row(date, hour, price)
+                val utc = (o["utc"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                val zoned = runCatching { Instant.parse(utc).atZone(LISBON_ZONE) }.getOrNull()
+                    ?: runCatching { OffsetDateTime.parse(utc).atZoneSameInstant(LISBON_ZONE) }.getOrNull()
+                if (zoned != null) {
+                    Row(zoned.toLocalDate().toString(), zoned.hour, price)
+                } else {
+                    val date = utc.substringBefore('T').takeIf { it.isNotEmpty() } ?: return@mapNotNull null
+                    val hour = utc.substringAfter('T').take(2).toIntOrNull() ?: ((o.num("min") ?: 0.0) / 60.0).toInt()
+                    Row(date, hour, price)
+                }
             }.orEmpty()
             val todayList = if (rows.isEmpty()) emptyList() else {
                 // One price per hour (the last quarter seen) for the most recent day in the tail.

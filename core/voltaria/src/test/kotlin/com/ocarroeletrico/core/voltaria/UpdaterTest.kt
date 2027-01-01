@@ -34,7 +34,7 @@ class UpdaterTest {
             "\"incentives\":{\"schema\":2,\"entries\":[]}}"
 
     private fun serve(etag: String, body: ByteArray, hits: AtomicInteger, seenInm: AtomicReference<String?>) {
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
             createContext("/voltaria-bundle-v1.json.gz") { ex ->
                 hits.incrementAndGet()
                 val inm = ex.requestHeaders.getFirst("If-None-Match")
@@ -60,7 +60,7 @@ class UpdaterTest {
         val v2Bad = gzip(bundleJson(2, "Schema dois"))
         val v1New = gzip(bundleJson(1, "Segunda"))
         serve("\"v1\"", v1, hits, seenInm)
-        val url = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val url = "http://localhost:${server!!.address.port}/voltaria-bundle-v1.json.gz"
 
         val seed = gzip(bundleJson(1, "Semente"))
         val store = VoltariaStore(dir, seed, expectedApp = "carro")
@@ -91,7 +91,7 @@ class UpdaterTest {
         // Server now offers schema 2: refused, old copy stays.
         server!!.stop(0)
         serve("\"v2\"", v2Bad, hits, seenInm)
-        val url2 = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val url2 = "http://localhost:${server!!.address.port}/voltaria-bundle-v1.json.gz"
         val updater2 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url2) { now }
         now += 8 * 24 * 3_600_000L
         val refused = updater2.refreshIfDue()
@@ -102,7 +102,7 @@ class UpdaterTest {
         // A valid newer schema 1 bundle is swapped in atomically.
         server!!.stop(0)
         serve("\"v3\"", v1New, hits, seenInm)
-        val url3 = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val url3 = "http://localhost:${server!!.address.port}/voltaria-bundle-v1.json.gz"
         val updater3 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url3) { now }
         now += 8 * 24 * 3_600_000L
         val updated = updater3.refreshIfDue()
@@ -118,7 +118,7 @@ class UpdaterTest {
         val hits = AtomicInteger()
         val seenInm = AtomicReference<String?>()
         serve("\"v1\"", gzip(bundleJson(1, "Primeira")), hits, seenInm)
-        val url = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val url = "http://localhost:${server!!.address.port}/voltaria-bundle-v1.json.gz"
         val store = VoltariaStore(dir, gzip(bundleJson(1, "Semente")), expectedApp = "carro")
         var now = 1_800_000_000_000L
         val updater = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url) { now }
@@ -128,7 +128,7 @@ class UpdaterTest {
         // A bundle built for another app is refused and the working copy stays.
         server!!.stop(0)
         serve("\"v2\"", gzip(bundleJson(1, "Outra app", app = "renovaveis")), hits, seenInm)
-        val url2 = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val url2 = "http://localhost:${server!!.address.port}/voltaria-bundle-v1.json.gz"
         val updater2 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url2) { now }
         now += 8 * 24 * 3_600_000L
         assertTrue(updater2.refreshIfDue() is RefreshResult.Failed)

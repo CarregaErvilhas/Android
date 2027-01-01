@@ -27,7 +27,8 @@ data class GridCell15km(val x: Int, val y: Int) {
         Tile(x * GRID_PER_BLOCK + it % GRID_PER_BLOCK, y * GRID_PER_BLOCK + it / GRID_PER_BLOCK)
     }
 
-    fun contains(lat: Double, lon: Double): Boolean = of(lat, lon) == this
+    fun contains(lat: Double, lon: Double): Boolean =
+        lat in -85.0..85.0 && lon in -180.0..180.0 && of(lat, lon) == this
 
     /** The cell and its eight neighbours, in a fixed order. */
     fun withNeighbours(): List<GridCell15km> = buildList {

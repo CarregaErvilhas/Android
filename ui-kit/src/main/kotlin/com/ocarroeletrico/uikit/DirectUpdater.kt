@@ -115,6 +115,8 @@ class DirectUpdater(
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+    private val lock = Any()
+    private var checking = false
     @Volatile
     var state: AppUpdate = offerFrom(prefs.getString("latest", null))
         private set
@@ -129,63 +131,79 @@ class DirectUpdater(
 
     /**
      * Blocking: call from a background dispatcher on app open. Does nothing when the schedule is
-     * not due, or when there is no network (the next open will try again).
+     * not due, or when there is no network (the next open will try again). The state lock is
+     * released before any network I/O so main-thread actions never block behind a check.
      */
-    @Synchronized
     fun checkOnOpen(nowMs: Long = clock()): AppUpdate {
-        val last = prefs.getLong("checked", 0L).takeIf { it > 0 }
-        if (!schedule.isDue(last, nowMs)) return state
-        val reply = try {
-            client.get(manifestUrl, prefs.getString("etag", null), 64 * 1024)
-        } catch (_: IOException) {
-            return state
+        val etag = synchronized(lock) {
+            if (checking) return state
+            val last = prefs.getLong("checked", 0L).takeIf { it > 0 }
+            if (!schedule.isDue(last, nowMs)) return state
+            checking = true
+            prefs.getString("etag", null)
         }
-        if (reply.notModified) {
-            prefs.edit().putLong("checked", nowMs).apply()
-            return state
+        try {
+            val reply = try {
+                client.get(manifestUrl, etag, 64 * 1024)
+            } catch (_: IOException) {
+                return state
+            }
+            if (reply.notModified) {
+                synchronized(lock) { prefs.edit().putLong("checked", nowMs).apply() }
+                return state
+            }
+            val entry = reply.body?.let { parseVersionEntry(String(it, Charsets.UTF_8), appId) }
+            synchronized(lock) {
+                if (entry == null) {
+                    prefs.edit().putLong("checked", nowMs).apply()
+                    return state
+                }
+                // Entry and ETag go in one edit, so a later 304 can never pair a new validator with an old entry.
+                prefs.edit()
+                    .putLong("checked", nowMs)
+                    .putString("etag", reply.etag)
+                    .putString("latest", entry.version)
+                    .putString("url", entry.url)
+                    .putString("sha256", entry.sha256)
+                    .apply()
+                state = state.withOffer(offerFrom(entry.version))
+                return state
+            }
+        } finally {
+            synchronized(lock) { checking = false }
         }
-        val entry = reply.body?.let { parseVersionEntry(String(it, Charsets.UTF_8), appId) }
-        if (entry == null) {
-            prefs.edit().putLong("checked", nowMs).apply()
-            return state
-        }
-        // Entry and ETag go in one edit, so a later 304 can never pair a new validator with an old entry.
-        prefs.edit()
-            .putLong("checked", nowMs)
-            .putString("etag", reply.etag)
-            .putString("latest", entry.version)
-            .putString("url", entry.url)
-            .putString("sha256", entry.sha256)
-            .apply()
-        state = state.withOffer(offerFrom(entry.version))
-        return state
     }
 
-    @Synchronized
     fun later(yes: Boolean) {
-        prefs.edit().putString("later", if (yes) state.version else null).apply()
-        state = state.copy(later = yes, failed = false)
+        synchronized(lock) {
+            prefs.edit().putString("later", if (yes) state.version else null).apply()
+            state = state.copy(later = yes, failed = false)
+        }
     }
 
     /** The version to tell about outside the app: each one once, and none the person put off. */
-    fun toAnnounce(): String? = state.takeUnless { it.later }?.version?.takeIf { it != prefs.getString("announced", null) }
+    fun toAnnounce(): String? = synchronized(lock) {
+        state.takeUnless { it.later }?.version?.takeIf { it != prefs.getString("announced", null) }
+    }
 
     fun announced(version: String) {
-        prefs.edit().putString("announced", version).apply()
+        synchronized(lock) { prefs.edit().putString("announced", version).apply() }
     }
 
     /**
      * Blocking: downloads the APK and hands it to Android's installer. Call from a background
      * dispatcher. Progress of Android's own question comes back through [InstallResults].
+     * Never holds the state lock during network I/O.
      */
-    @Synchronized
     fun install(): Boolean {
-        val version = state.version ?: return false
-        if (state.busy) return false
-        state = state.copy(busy = true, failed = false)
-        val url = prefs.getString("url", null)?.let { if (it.startsWith("https://")) it else DOWNLOAD_BASE_URL + it.trimStart('/') }
-            ?: "$DOWNLOAD_BASE_URL$appId-$version.apk"
-        val expected = prefs.getString("sha256", null)
+        val (url, expected) = synchronized(lock) {
+            val version = state.version ?: return false
+            if (state.busy || state.session != null) return false
+            state = state.copy(busy = true, failed = false)
+            val resolvedUrl = prefs.getString("url", null)?.let { if (it.startsWith("https://")) it else DOWNLOAD_BASE_URL + it.trimStart('/') }
+                ?: "$DOWNLOAD_BASE_URL$appId-$version.apk"
+            resolvedUrl to prefs.getString("sha256", null)
+        }
         try {
             val installer = context.packageManager.packageInstaller
             installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
@@ -194,7 +212,7 @@ class DirectUpdater(
                     setAppPackageName(context.packageName)
                 }
             )
-            state = state.copy(session = id)
+            synchronized(lock) { state = state.copy(session = id) }
             try {
                 val digest = MessageDigest.getInstance("SHA-256")
                 val connection = URL(url).openConnection() as HttpURLConnection
@@ -234,7 +252,7 @@ class DirectUpdater(
             }
             return true
         } catch (_: Exception) {
-            state = state.copy(busy = false, failed = true, session = null)
+            synchronized(lock) { state = state.copy(busy = false, failed = true, session = null) }
             return false
         }
     }
@@ -246,28 +264,31 @@ class DirectUpdater(
     }
 
     /** Android's installer answered: either its question ([AppUpdate.confirm]) or the outcome. */
-    @Synchronized
     fun answer(intent: Intent) {
         val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
-        val current = state
-        state = when {
-            current.session != null && current.session != session -> current
-            status == PackageInstaller.STATUS_PENDING_USER_ACTION -> current.copy(busy = false, confirm = question)
-            status == PackageInstaller.STATUS_SUCCESS || status == PackageInstaller.STATUS_FAILURE_ABORTED -> current.copy(busy = false, confirm = null, session = null)
-            else -> current.copy(busy = false, confirm = null, session = null, failed = true)
+        val verificationFailed = intent.hasExtra(EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON)
+        synchronized(lock) {
+            val current = state
+            state = when {
+                current.session != null && current.session != session -> current
+                status == PackageInstaller.STATUS_PENDING_USER_ACTION -> current.copy(busy = false, confirm = question)
+                status == PackageInstaller.STATUS_SUCCESS -> current.copy(busy = false, confirm = null, session = null)
+                status == PackageInstaller.STATUS_FAILURE_ABORTED && !verificationFailed -> current.copy(busy = false, confirm = null, session = null)
+                else -> current.copy(busy = false, confirm = null, session = null, failed = true)
+            }
         }
     }
 
     /** Android's own question is on the screen; anything but a yes leaves the offer as it was. */
-    @Synchronized
     fun asked() {
-        state = state.copy(busy = false, confirm = null)
+        synchronized(lock) { state = state.copy(busy = false, confirm = null) }
     }
 
     companion object {
         const val ACTION_INSTALL_RESULT = "com.ocarroeletrico.uikit.INSTALL_RESULT"
+        private const val EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON = "android.content.pm.extra.DEVELOPER_VERIFICATION_FAILURE_REASON"
     }
 }
 

@@ -49,10 +49,16 @@ class VoltariaStore(
      * refresh must be unconditional, or a 304 would keep the seed forever.
      */
     fun load(): VoltariaBundle {
-        val stored = if (bundleFile.isFile) runCatching { VoltariaBundleReader.read(bundleFile, expectedApp) }.getOrNull() else null
+        val hadFile = bundleFile.isFile
+        val stored = if (hadFile) runCatching { VoltariaBundleReader.read(bundleFile, expectedApp) }.getOrNull() else null
         if (stored != null) return stored
-        if (bundleFile.isFile) bundleFile.delete()
-        writeMeta(Meta(null, 0L))
+        if (hadFile) {
+            bundleFile.delete()
+            runCatching { writeMeta(Meta(null, 0L)) }
+        } else {
+            val meta = readMeta()
+            if (meta.etag != null) runCatching { writeMeta(Meta(null, meta.lastCheckedMs)) }
+        }
         return VoltariaBundleReader.parseGzip(seed, expectedApp)
     }
 

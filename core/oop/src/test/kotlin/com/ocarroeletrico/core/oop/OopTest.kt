@@ -163,8 +163,9 @@ class OopTest {
         assertEquals(1, zones.suggest(Target.Face, listOf(Box(0.15f, 0.15f, 0.05f, 0.05f))).size)
         // A plate somewhere else is added.
         assertEquals(2, zones.suggest(Target.Plate, listOf(Box(0.6f, 0.6f, 0.05f, 0.05f))).size)
+        assertNull(PhotoFile.strip(byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 0xe0.toByte(), 0x00, 0x07, 'J'.code.toByte(), 'F'.code.toByte(), 'I'.code.toByte(), 'F'.code.toByte(), 0, 0xff.toByte(), 0xd9.toByte())))
         assertEquals(Point(38.72, -9.14), Spot(Kind.Station, "EZC-AMD-00051", "x", Point(38.72, -9.14)).at)
-        assertEquals(0.0, tooFar(Spot(Kind.Station, "s", "x", Point(38.72, -9.14)), Point(38.72, -9.14)) ?: 0.0, 0.0)
+        assertNull(tooFar(Spot(Kind.Station, "s", "x", Point(38.72, -9.14)), Point(38.72, -9.14)))
         assertEquals(Previous.Keep, previousPlace(Spot(Kind.Station, "s", "x", Point(38.72, -9.14)), Point(38.721, -9.141)))
         assertNotNull(readStation("""{"id":"EZC-AMD-00051","name":"x","lat":38.72,"lon":-9.14,"points":[{"id":"1","compact":"T2","kw":22}]}"""))
         assertTrue(linksFor("EZC-AMD-00051", false).page.endsWith("/postos/EZC-AMD-00051"))

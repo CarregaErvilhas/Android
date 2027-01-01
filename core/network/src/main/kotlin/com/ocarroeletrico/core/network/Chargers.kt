@@ -78,7 +78,8 @@ object Chargers {
         val schema = (root["schema"] as? JsonPrimitive)?.intOrNull ?: throw IllegalArgumentException("chargers.json has no schema")
         if (schema !in 1..MAX_CHARGERS_SCHEMA) throw UnsupportedChargersSchemaException(schema)
         val generatedAt = (root["generatedAt"] as? JsonPrimitive)?.contentOrNull.orEmpty()
-        val sites = (root["sites"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::parseSite) }.orEmpty()
+        val sitesArray = root["sites"] as? JsonArray ?: throw IllegalArgumentException("chargers.json has no sites")
+        val sites = sitesArray.mapNotNull { (it as? JsonObject)?.let(::parseSite) }
         return ChargerSet(schema, generatedAt, sites)
     }
 

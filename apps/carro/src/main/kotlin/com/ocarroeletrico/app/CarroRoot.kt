@@ -30,6 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,9 +75,10 @@ class CarroState(val graph: AppGraph) {
     var theme by mutableStateOf(graph.settings.theme)
     var highContrast by mutableStateOf(graph.settings.highContrast)
     var language by mutableStateOf(graph.settings.language)
-    var bundle by mutableStateOf(graph.loadBundle())
-    var garage by mutableStateOf(graph.loadGarage())
-    var wallet by mutableStateOf(graph.loadWallet())
+    var bundle by mutableStateOf(VoltariaBundle.empty(AppGraph.APP_ID))
+    var garage by mutableStateOf(Garage())
+    var wallet by mutableStateOf(Wallet())
+    var diskLoaded by mutableStateOf(false)
     var saveFailed by mutableStateOf(false)
 
     // RAM only: the position never touches disk.
@@ -85,6 +87,7 @@ class CarroState(val graph: AppGraph) {
     var chargers by mutableStateOf<ChargerSet?>(null)
     var chargersTried by mutableStateOf(false)
     var chargersLoading by mutableStateOf(false)
+    var chargersRequest by mutableStateOf(0)
 
     var quote by mutableStateOf<QuoteResponse?>(null)
     var quoteTried by mutableStateOf(false)
@@ -95,6 +98,7 @@ class CarroState(val graph: AppGraph) {
     var omie by mutableStateOf(OmieSnapshot())
     var omieTried by mutableStateOf(false)
     var omieLoading by mutableStateOf(false)
+    var omieRequest by mutableStateOf(0)
     var simKwh by mutableStateOf(38)
     var sim by mutableStateOf<SimulateResponse?>(null)
 
@@ -102,12 +106,13 @@ class CarroState(val graph: AppGraph) {
     var missionsTried by mutableStateOf(false)
     var missionsLoading by mutableStateOf(false)
     var missionsWanted by mutableStateOf(false)
+    var missionsRequest by mutableStateOf(0)
     var selectedStationId by mutableStateOf<String?>(null)
     var stationTab by mutableStateOf("precos")
     var comments by mutableStateOf<Map<String, CommentPage?>>(emptyMap())
     var commentErrors by mutableStateOf<Set<String>>(emptySet())
     var openGuideSlug by mutableStateOf<String?>(null)
-    var update by mutableStateOf(graph.directUpdater.state)
+    var update by mutableStateOf(AppUpdate())
 
     var aiQuestion by mutableStateOf("")
     var aiContext by mutableStateOf<String?>(null)
@@ -128,6 +133,21 @@ class CarroState(val graph: AppGraph) {
     /** Retries the quote without needing a new position (the same coordinates used to skip it). */
     fun retryQuote() {
         quoteRequest++
+    }
+
+    fun retryChargers() {
+        chargersTried = false
+        chargersRequest++
+    }
+
+    fun retryOmie() {
+        omieTried = false
+        omieRequest++
+    }
+
+    fun retryMissions() {
+        missionsTried = false
+        missionsRequest++
     }
 
     fun requestMissions() {
@@ -218,12 +238,19 @@ private fun findActivity(context: Context): Activity? {
     return null
 }
 
-/** Identity of a quote request: any change in its inputs hides the old quote immediately. */
+private data class DiskState(
+    val bundle: VoltariaBundle,
+    val garage: Garage,
+    val wallet: Wallet,
+    val update: AppUpdate,
+)
+
+/** Identity of a quote request: keyed on the canonical 15 km cell batch so GPS jitter never refetches. */
 private fun quoteKeyOf(pos: Point?, vehicle: Vehicle?, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
     if (pos == null || vehicle == null || chargers == null) return null
     val batch = GridCell15km.batchFor(chargers.sites, pos.lat, pos.lon)
     return listOf(
-        pos.lat, pos.lon, batch.joinToString(","), vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
+        batch.joinToString(","), vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
         vehicle.acKw, vehicle.dcKw, vehicle.volts, vehicle.connectors, vehicle.curve, wallet.myTariffIds(), lang,
     ).joinToString("|")
 }
@@ -231,7 +258,7 @@ private fun quoteKeyOf(pos: Point?, vehicle: Vehicle?, chargers: ChargerSet?, wa
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CarroRoot(graph: AppGraph) {
-    val state = remember { CarroState(graph) }
+    val state = graph.state
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lang = state.lang()
@@ -246,9 +273,9 @@ fun CarroRoot(graph: AppGraph) {
         }
         val brand = LocalBrandColors.current
         val mode = state.mode ?: AppMode.Simple
-        var tab by remember { mutableStateOf(if (mode == AppMode.Simple) "carregar" else "postos") }
+        var tab by rememberSaveable { mutableStateOf(if (mode == AppMode.Simple) "carregar" else "postos") }
         var sheet by remember { mutableStateOf<String?>(null) }
-        var showAbout by remember { mutableStateOf(false) }
+        var showAbout by rememberSaveable { mutableStateOf(false) }
 
         // Location is asked only when the person taps "Onde estou".
         fun fetchFresh() {
@@ -275,17 +302,32 @@ fun CarroRoot(graph: AppGraph) {
             fetchFresh()
         }
 
-        // On open only: sweep the cache, refresh Voltaria weekly, check versions.json on schedule.
+        // On open only: load bundle/vault off the main thread, refresh Voltaria weekly, check versions.json on schedule.
         LaunchedEffect(Unit) {
+            if (!state.diskLoaded) {
+                val loaded = withContext(Dispatchers.IO) {
+                    DiskState(
+                        bundle = runCatching { graph.loadBundle() }.getOrElse { VoltariaBundle.empty(AppGraph.APP_ID) },
+                        garage = runCatching { graph.loadGarage() }.getOrElse { Garage() },
+                        wallet = runCatching { graph.loadWallet() }.getOrElse { Wallet() },
+                        update = runCatching { graph.directUpdater.state }.getOrElse { AppUpdate() },
+                    )
+                }
+                state.bundle = loaded.bundle
+                state.garage = loaded.garage
+                state.wallet = loaded.wallet
+                state.update = loaded.update
+                state.diskLoaded = true
+            }
             withContext(Dispatchers.IO) {
-                graph.settings.installedAt(BuildConfig.VERSION_NAME)
-                when (val result = graph.refreshVoltaria()) {
+                runCatching { graph.settings.installedAt(BuildConfig.VERSION_NAME) }
+                when (val result = runCatching { graph.refreshVoltaria() }.getOrNull()) {
                     is com.ocarroeletrico.core.voltaria.RefreshResult.Updated -> state.bundle = result.bundle
                     else -> Unit
                 }
-                state.update = graph.directUpdater.checkOnOpen()
+                runCatching { graph.directUpdater.checkOnOpen() }.getOrNull()?.let { state.update = it }
             }
-            lastKnown(context)?.let { state.position = it }
+            if (state.position == null) lastKnown(context)?.let { state.position = it }
         }
 
         // Android's installer answers come back through InstallResults (kept while no listener is attached).
@@ -308,7 +350,7 @@ fun CarroRoot(graph: AppGraph) {
 
         // Chargers: downloaded whole into RAM when the Complete mode or a location needs them.
         // The "tried" flag is set only after the load finishes, so a cancelled load is retried.
-        LaunchedEffect(mode, state.position) {
+        LaunchedEffect(mode, state.position, state.chargersRequest) {
             if ((mode == AppMode.Complete || state.position != null) && state.chargers == null && !state.chargersTried && !state.chargersLoading) {
                 state.chargersLoading = true
                 try {
@@ -353,7 +395,7 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // OMIE only when its screens are open.
-        LaunchedEffect(tab) {
+        LaunchedEffect(tab, state.omieRequest) {
             if ((tab == "boa_hora" || tab == "precos") && !state.omieTried && !state.omieLoading) {
                 state.omieLoading = true
                 try {
@@ -374,7 +416,7 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // Community: missions load only when the Community tab or the mission filter is opened.
-        LaunchedEffect(tab, state.missionsWanted) {
+        LaunchedEffect(tab, state.missionsWanted, state.missionsRequest) {
             if ((tab == "comunidade" || state.missionsWanted) && !state.missionsTried && !state.missionsLoading) {
                 state.missionsLoading = true
                 try {
@@ -411,6 +453,8 @@ fun CarroRoot(graph: AppGraph) {
             )
         }
 
+        val defaultAiQuestion = stringResource(defaultQuestionRes(tab))
+
         if (showAbout) {
             AboutScreen(
                 lang = lang,
@@ -435,7 +479,7 @@ fun CarroRoot(graph: AppGraph) {
                         subtitle = stringResource(R.string.app_subtitle),
                         mascot = Mascot.Carro,
                         askAiLabel = stringResource(R.string.ask_ai),
-                        onAskAi = { state.ask(defaultQuestion(tab), state.aiMode, null) },
+                        onAskAi = { state.ask(defaultAiQuestion, state.aiMode, null) },
                         vehicles = state.garage.all,
                         selectedVehicleId = state.garage.selectedId,
                         onSelectVehicle = { id -> if (state.garage.select(id)) state.commitGarage() },
@@ -474,7 +518,7 @@ fun CarroRoot(graph: AppGraph) {
                 confirmButton = {
                     TextButton(onClick = {
                         scope.launch {
-                            withContext(Dispatchers.IO) { graph.directUpdater.install() }
+                            withContext(Dispatchers.IO) { runCatching { graph.directUpdater.install() } }
                             state.update = graph.directUpdater.state
                         }
                     }) { Text(stringResource(R.string.update_install)) }
@@ -545,12 +589,12 @@ fun CarroRoot(graph: AppGraph) {
     }
 }
 
-private fun defaultQuestion(tab: String): String = when (tab) {
-    "carregar" -> "Como escolho onde carregar o meu carro elétrico em Portugal?"
-    "boa_hora" -> "Quando é que a eletricidade está mais barata para carregar o carro?"
-    "duvidas" -> "O que preciso de saber para carregar um carro elétrico em casa e na rua?"
-    "precos" -> "Qual é a diferença entre um tarifário CEME fixo e um indexado ao OMIE?"
-    "guias" -> "O que diz a lei portuguesa sobre carregar um carro elétrico em casa?"
-    "comunidade" -> "Como posso ajudar a comunidade olh'o'posto?"
-    else -> "Ajuda-me com o meu carro elétrico em Portugal."
+private fun defaultQuestionRes(tab: String): Int = when (tab) {
+    "carregar" -> R.string.ai_q_carregar
+    "boa_hora" -> R.string.ai_q_boa_hora
+    "duvidas" -> R.string.ai_q_duvidas
+    "precos" -> R.string.ai_q_precos
+    "guias" -> R.string.ai_q_guias
+    "comunidade" -> R.string.ai_q_comunidade
+    else -> R.string.ai_q_default
 }

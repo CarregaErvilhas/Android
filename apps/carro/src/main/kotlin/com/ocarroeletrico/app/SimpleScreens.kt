@@ -17,6 +17,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -81,12 +87,16 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
 
         val quote = state.quote
         val ranked = quote?.sites.orEmpty()
-            .filter { it.found && it.best?.total != null }
+            .filter { it.found && it.best?.total != null && it.status != "outOfOrder" && it.status != "inoperative" }
             .sortedBy { it.best!!.total!! }
         if (ranked.isEmpty()) {
             BrandCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when {
+                        state.chargers == null && state.chargersTried -> {
+                            Text(stringResource(R.string.postos_offline), color = brand.ink)
+                            Button(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
+                        }
                         !state.quoteTried -> Text(stringResource(R.string.loading), color = brand.ink)
                         state.quoteFailed -> {
                             Text(stringResource(R.string.error_generic), color = brand.ink)
@@ -197,7 +207,8 @@ private fun PayRow(label: String, who: String, total: Double?, highlight: Boolea
 private enum class Light { Cheap, Fair, Pricey }
 
 private fun classify(price: Double, average: Double): Light = when {
-    average <= 0.0 -> Light.Fair
+    price <= 0.0 -> Light.Cheap
+    average <= 0.0 -> if (price <= 20.0) Light.Fair else Light.Pricey
     price <= average * 0.8 -> Light.Cheap
     price >= average * 1.2 -> Light.Pricey
     else -> Light.Fair
@@ -244,7 +255,13 @@ fun BoaHoraScreen(state: CarroState, onOpenPrecos: () -> Unit) {
             return@Column
         }
 
-        val nowHour = java.time.Instant.ofEpochMilli(System.currentTimeMillis()).atZone(java.time.ZoneOffset.UTC).hour
+        var nowHour by remember { mutableIntStateOf(java.time.Instant.now().atZone(AppGraph.LISBON_ZONE).hour) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(60_000)
+                nowHour = java.time.Instant.now().atZone(AppGraph.LISBON_ZONE).hour
+            }
+        }
         BrandCard {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 for (block in omie.hourlyToday.sortedBy { it.hour }.chunked(3)) {

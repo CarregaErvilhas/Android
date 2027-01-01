@@ -3,8 +3,14 @@ package com.ocarroeletrico.core.oop
 import com.ocarroeletrico.core.common.Point
 import java.io.ByteArrayOutputStream
 
-/** [gpsLeftOut]: the photo has a position, and Android did not hand it over. */
-data class PhotoMeta(val lat: Double? = null, val lon: Double? = null, val takenAt: String? = null, val gpsLeftOut: Boolean = false) {
+/** [gpsLeftOut]: the photo has a position, and Android did not hand it over. [orientation]: EXIF orientation (1..8). */
+data class PhotoMeta(
+    val lat: Double? = null,
+    val lon: Double? = null,
+    val takenAt: String? = null,
+    val gpsLeftOut: Boolean = false,
+    val orientation: Int = 1,
+) {
     val at: Point? get() = if (lat != null && lon != null) Point(lat, lon) else null
 }
 
@@ -48,9 +54,13 @@ object PhotoFile {
                 while (true) {
                     while (j < b.size && b.u8(j) != 0xff) j++
                     if (j + 1 >= b.size) return null
-                    val n = b.u8(j + 1)
+                    // JPEG permits 0xff fill bytes before any marker (including restart markers).
+                    var k = j + 1
+                    while (k < b.size && b.u8(k) == 0xff) k++
+                    if (k >= b.size) return null
+                    val n = b.u8(k)
                     if (n != 0 && n !in 0xd0..0xd7) break
-                    j += 2
+                    j = k + 1
                 }
                 out += Piece(-1, i, j)
                 i = j
@@ -59,7 +69,7 @@ object PhotoFile {
         return null
     }
 
-    private fun isJfif(b: ByteArray, p: Piece) = p.marker == 0xe0 && b.says(p.start + 4, "JFIF\u0000")
+    private fun isJfif(b: ByteArray, p: Piece) = p.marker == 0xe0 && p.end - p.start >= 9 && b.says(p.start + 4, "JFIF\u0000")
 
     /** A JFIF APP0 without an embedded thumbnail: 18 bytes, length 16, both thumbnail dimensions zero. */
     private fun jfifClean(b: ByteArray, p: Piece): Boolean =
@@ -97,7 +107,10 @@ object PhotoFile {
             write(b, 0, 2)
             for (p in all) {
                 when {
-                    isJfif(b, p) && !jfifClean(b, p) -> write(cleanJfif(b, p))
+                    isJfif(b, p) && !jfifClean(b, p) -> {
+                        if (p.end - p.start < 18) return null
+                        write(cleanJfif(b, p))
+                    }
                     keeps(b, p) -> write(b, p.start, p.end - p.start)
                 }
             }
@@ -166,6 +179,7 @@ object PhotoFile {
         val inner = parts(b, meta.start + 4, meta.end)
         val names = inner.find { it.type == "iinf" } ?: return null
         val places = inner.find { it.type == "iloc" } ?: return null
+        val idat = inner.find { it.type == "idat" }
         val id = parts(b, names.start + if (b.u8(names.start) == 0) 6 else 8, names.end).firstNotNullOfOrNull { e ->
             val v = b.u8(e.start)
             if (e.type != "infe" || v < 2) return@firstNotNullOfOrNull null
@@ -173,15 +187,14 @@ object PhotoFile {
             if (b.type(e.start + 4 + wide + 2) != "Exif") null
             else if (v == 2) b.u16(e.start + 4).toLong() else b.u32(e.start + 4)
         } ?: return null
-        val (offset, length) = extent(b, places, id) ?: return null
-        // Each against the file by itself: their sum may not fit in a number.
-        if (offset !in 0..b.size || length !in 10..b.size - offset) return null
+        val item = readItem(b, places, id, idat) ?: return null
+        if (item.size < 10) return null
         // It starts with how far the TIFF header is, usually after "Exif\0\0".
-        val tiff = offset + 4 + b.u32(offset.toInt())
-        return if (tiff < offset + length) b.copyOfRange(tiff.toInt(), (offset + length).toInt()) else null
+        val tiff = 4L + item.u32(0)
+        return if (tiff < item.size) item.copyOfRange(tiff.toInt(), item.size) else null
     }
 
-    private fun extent(b: ByteArray, iloc: Part, wanted: Long): Pair<Long, Long>? {
+    private fun readItem(b: ByteArray, iloc: Part, wanted: Long, idat: Part?): ByteArray? {
         val v = b.u8(iloc.start)
         var at = iloc.start + 4
         val offsetSize = b.u8(at) shr 4
@@ -198,17 +211,39 @@ object PhotoFile {
         var i = 0L
         while (i++ < count && at < iloc.end) {
             val id = read(if (v < 2) 2 else 4)
-            val inFile = if (v == 1 || v == 2) read(2) and 15 == 0L else true
+            val method = if (v == 1 || v == 2) (read(2) and 15).toInt() else 0
             read(2)
             val base = read(baseSize)
-            var first: Pair<Long, Long>? = null
-            repeat(read(2).toInt()) {
+            val extCount = read(2).toInt()
+            val extents = ArrayList<Pair<Long, Long>>(extCount)
+            repeat(extCount) {
                 read(indexSize)
                 val offset = read(offsetSize)
                 val length = read(lengthSize)
-                if (first == null) first = base + offset to length
+                extents += offset to length
             }
-            if (id == wanted) return first.takeIf { inFile }
+            if (id == wanted) {
+                val origin = when (method) {
+                    0 -> 0L
+                    1 -> idat?.start?.toLong() ?: return null
+                    else -> return null
+                }
+                val limit = when (method) {
+                    0 -> b.size.toLong()
+                    1 -> idat!!.end.toLong()
+                    else -> return null
+                }
+                val out = ByteArrayOutputStream()
+                var total = 0L
+                for ((offset, length) in extents) {
+                    val start = origin + base + offset
+                    if (start < origin || start > limit || length < 0 || length > limit - start) return null
+                    total += length
+                    if (total > 1_048_576L) return null
+                    out.write(b, start.toInt(), length.toInt())
+                }
+                return out.toByteArray()
+            }
         }
         return null
     }
@@ -240,6 +275,7 @@ object PhotoFile {
         fun pointer(e: Entry?) = if (e != null && e.type == 4 && e.count == 1) u32(e.at) else 0
 
         val top = entries(u32(4))
+        val orientation = top[0x0112]?.takeIf { it.type == 3 && it.count == 1 }?.let { u16(it.at) }?.takeIf { it in 1..8 } ?: 1
         val exif = entries(pointer(top[0x8769]))
         val taken = Regex("""(\d{4}):(\d\d):(\d\d) (\d\d:\d\d:\d\d)""").matchEntire(ascii(exif[0x9003]).orEmpty())
             ?.destructured?.let { (y, m, d, time) -> if (y == "0000") null else "$y-$m-${d}T$time" }
@@ -263,9 +299,9 @@ object PhotoFile {
         val lat = degrees(1, 2, "S", 90)
         val lon = degrees(3, 4, "W", 180)
         // Some cameras write 0,0 when they don't know.
-        if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) return PhotoMeta(lat, lon, taken)
+        if (lat != null && lon != null && (lat != 0.0 || lon != 0.0)) return PhotoMeta(lat, lon, taken, orientation = orientation)
         // Android keeps the tags of a position it does not hand over, and fills them with zeros.
         fun zeroed(tag: Int) = gps[tag]?.let { e -> e.count > 0 && (0 until TYPE_SIZE[e.type] * e.count).all { t[e.at + it].toInt() == 0 } } == true
-        return PhotoMeta(takenAt = taken, gpsLeftOut = (1..4).all(::zeroed))
+        return PhotoMeta(takenAt = taken, gpsLeftOut = (1..4).all(::zeroed), orientation = orientation)
     }
 }

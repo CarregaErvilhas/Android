@@ -114,10 +114,12 @@ object Faces {
                 Box(x, y, max(a.x + a.w, b.x + b.w) - x, max(a.y + a.h, b.y + b.h) - y)
             }
         }
-        return out.map { b ->
-            val x = max(0f, b.x - b.w * PAD)
-            val y = max(0f, b.y - b.h * PAD)
-            Box(x, y, min(1f, b.x + b.w * (1 + PAD)) - x, min(1f, b.y + b.h * (1 + PAD)) - y)
+        return out.mapNotNull { b ->
+            val x1 = (b.x - b.w * PAD).coerceIn(0f, 1f)
+            val y1 = (b.y - b.h * PAD).coerceIn(0f, 1f)
+            val x2 = (b.x + b.w * (1 + PAD)).coerceIn(0f, 1f)
+            val y2 = (b.y + b.h * (1 + PAD)).coerceIn(0f, 1f)
+            if (x2 > x1 && y2 > y1) Box(x1, y1, x2 - x1, y2 - y1) else null
         }
     }
 }

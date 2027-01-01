@@ -77,7 +77,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** Renováveis' small graph: guides, theme and the weekly Voltaria refresh. No location, no pricing clients. */
-class RenovaveisGraph(app: Application) {
+class RenovaveisGraph(val app: Application) {
     val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
     val cache = CacheJanitor(File(app.cacheDir, "janitor"))
     val transport = JvmHttpTransport("Renovaveis-Android/${BuildConfig.VERSION_NAME}")
@@ -87,6 +87,7 @@ class RenovaveisGraph(app: Application) {
     private val seed: ByteArray by lazy { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
     val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed, expectedApp = appId) }
     val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient, appId) }
+    val state: RenovaveisState by lazy { RenovaveisState(this, app) }
 
     fun loadBundle(): VoltariaBundle = store.load()
     fun refresh(): RefreshResult = updater.refreshIfDue()
@@ -95,8 +96,10 @@ class RenovaveisGraph(app: Application) {
 class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) {
     var theme by mutableStateOf(graph.prefs.getString("theme", null)?.let { runCatching { ThemeChoice.valueOf(it) }.getOrNull() } ?: ThemeChoice.System)
     var highContrast by mutableStateOf(graph.prefs.getBoolean("highContrast", false))
-    var bundle by mutableStateOf(graph.loadBundle())
+    var bundle by mutableStateOf(VoltariaBundle.empty(graph.appId))
+    var diskLoaded by mutableStateOf(false)
     var aiQuestion by mutableStateOf("")
+    var aiContext by mutableStateOf<String?>(null)
     var aiMode by mutableStateOf(PromptMode.Eli5)
     var aiOpen by mutableStateOf(false)
 
@@ -104,7 +107,7 @@ class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) 
     fun languageTag(): String? {
         if (Build.VERSION.SDK_INT >= 33) {
             val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
-            if (locales != null && !locales.isEmpty) return locales[0].toLanguageTag()
+            return if (locales == null || locales.isEmpty) null else locales[0].toLanguageTag()
         }
         return graph.prefs.getString("language", null)
     }
@@ -115,7 +118,7 @@ class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) 
     }
 
     fun bcp47(): String = if (lang() == "pt") "pt-PT" else "en-GB"
-    fun prompt(): String = AgentPrompts.prompt(aiMode, aiQuestion.ifBlank { "Energia em casa em Portugal" }, bcp47(), null)
+    fun prompt(): String = AgentPrompts.prompt(aiMode, aiQuestion.ifBlank { "Energia em casa em Portugal" }, bcp47(), aiContext)
 
     // Names differ from the property setters (setTheme/setHighContrast), which would clash on the JVM.
     fun updateTheme(value: ThemeChoice) {
@@ -149,7 +152,7 @@ private fun findActivity(context: Context): Activity? {
 @Composable
 fun RenovaveisRoot(graph: RenovaveisGraph) {
     val context = LocalContext.current
-    val state = remember { RenovaveisState(graph, context.applicationContext) }
+    val state = graph.state
     val lang = state.lang()
 
     BrandTheme(theme = state.theme, highContrast = state.highContrast) {
@@ -162,8 +165,14 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
         var openGuide by rememberSaveable { mutableStateOf<String?>(null) }
 
         LaunchedEffect(Unit) {
+            if (!state.diskLoaded) {
+                state.bundle = withContext(Dispatchers.IO) {
+                    runCatching { graph.loadBundle() }.getOrElse { VoltariaBundle.empty(graph.appId) }
+                }
+                state.diskLoaded = true
+            }
             withContext(Dispatchers.IO) {
-                when (val result = graph.refresh()) {
+                when (val result = runCatching { graph.refresh() }.getOrNull()) {
                     is RefreshResult.Updated -> state.bundle = result.bundle
                     else -> Unit
                 }
@@ -198,6 +207,7 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
                     TextButton(
                         onClick = {
                             state.aiQuestion = defaultQuestion
+                            state.aiContext = null
                             state.aiMode = PromptMode.Eli5
                             state.aiOpen = true
                         },
@@ -221,7 +231,7 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
                 Column(Modifier.fillMaxWidth().weight(1f)) {
                     when (tab) {
                         "guias" -> RenovaveisGuias(state, lang, openGuide, onOpen = { openGuide = it })
-                        "apoios" -> RenovaveisApoios(state, lang)
+                        "apoios" -> RenovaveisApoios(state, lang, onOpenUrl = { url -> AgentIntents.openWeb(context, url) })
                         else -> RenovaveisSobre(state, lang, onOpenUrl = { url -> AgentIntents.openWeb(context, url) })
                     }
                 }

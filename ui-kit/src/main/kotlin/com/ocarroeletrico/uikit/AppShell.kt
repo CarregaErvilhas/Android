@@ -89,8 +89,13 @@ fun BrandListDetail(
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>()
     LaunchedEffect(detailOpen) {
         if (detailOpen) {
-            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
-        } else {
+            if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.Detail) {
+                navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
+            }
+        } else if (
+            navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List &&
+            navigator.canNavigateBack(BackNavigationBehavior.PopUntilCurrentDestinationChange)
+        ) {
             // PopUntilCurrentDestinationChange, not the default visibility guard: in a two-pane
             // layout both panes stay visible, and the detail destination must still become List.
             navigator.navigateBack(BackNavigationBehavior.PopUntilCurrentDestinationChange)
@@ -100,7 +105,7 @@ fun BrandListDetail(
     ListDetailPaneScaffold(
         modifier = modifier,
         directive = navigator.scaffoldDirective,
-        scaffoldState = navigator.scaffoldState,
+        value = navigator.scaffoldValue,
         listPane = { AnimatedPane { list() } },
         detailPane = { AnimatedPane { detail() } },
     )

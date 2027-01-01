@@ -11,6 +11,7 @@
     <string name="uikit_ai_unavailable">Nenhuma app aceitou o texto. Ficou copiado para a área de transferência.</string>
     <string name="uikit_vehicle_next">Veículo seguinte</string>
     <string name="uikit_vehicle_previous">Veículo anterior</string>
+    <string name="uikit_vehicle_default">Carro</string>
     <string name="uikit_open_garage">Abrir garagem</string>
     <string name="uikit_mode_label">Modo</string>
     <string name="uikit_mode_simple">Simples</string>

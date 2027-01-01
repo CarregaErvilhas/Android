@@ -30,9 +30,9 @@ data class SiteAccent(val colour: Color, val inkLight: Color, val inkDark: Color
  * or [SiteAccent.inkDark] whenever the raw colour does not reach 4.5:1.
  */
 object BrandPalette {
-    val carro = SiteAccent(Color(0xFFFF6B4A), Color(0xFFC2410C), Color(0xFFFF947A))
+    val carro = SiteAccent(Color(0xFFFF6B4A), Color(0xFF9A3412), Color(0xFFFF947A))
     val renovaveis = SiteAccent(Color(0xFF4D7C0F), Color(0xFF3F6212), Color(0xFFA3E635))
-    val ohmigo = SiteAccent(Color(0xFF22C55E), Color(0xFF15803D), Color(0xFF4ADE80))
+    val ohmigo = SiteAccent(Color(0xFF22C55E), Color(0xFF166534), Color(0xFF4ADE80))
     val voltaria = SiteAccent(Color(0xFF2F5BD0), Color(0xFF2448A8), Color(0xFF8EAAFF))
     val ceme = SiteAccent(Color(0xFFDB2777), Color(0xFFBE185D), Color(0xFFF472B6))
     val nap = SiteAccent(Color(0xFF0284C7), Color(0xFF0369A1), Color(0xFF38BDF8))

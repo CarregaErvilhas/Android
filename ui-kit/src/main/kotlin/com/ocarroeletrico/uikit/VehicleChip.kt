@@ -37,7 +37,7 @@ import com.ocarroeletrico.core.pricing.Vehicle
 import kotlin.math.abs
 
 /** The label of a vehicle in the top bar chip: nickname or catalogue name, and the "% -> %" it uses. */
-fun Vehicle.chipLabel(): String = "$displayName · ${startPct}→${targetPct}%"
+fun Vehicle.chipLabel(fallback: String = "Carro"): String = "${displayName(fallback)} · ${startPct}→${targetPct}%"
 
 /** The percentage range of a vehicle, never truncated in the chip. */
 fun Vehicle.chipRange(): String = "${startPct}→${targetPct}%"
@@ -71,7 +71,8 @@ fun VehicleChip(
     val nextLabel = stringResource(R.string.uikit_vehicle_next)
     val previousLabel = stringResource(R.string.uikit_vehicle_previous)
     val garageLabel = stringResource(R.string.uikit_open_garage)
-    val label = selected?.chipLabel() ?: stringResource(R.string.uikit_open_garage)
+    val defaultVehicleName = stringResource(R.string.uikit_vehicle_default)
+    val label = selected?.chipLabel(defaultVehicleName) ?: stringResource(R.string.uikit_open_garage)
     val threshold = 48f
 
     fun step(delta: Int) {
@@ -131,7 +132,7 @@ fun VehicleChip(
                 if (vehicle != null) {
                     // Only the name may be ellipsised; the percentage range always keeps its room.
                     Text(
-                        text = vehicle.displayName,
+                        text = vehicle.displayName(defaultVehicleName),
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = brand.ink,

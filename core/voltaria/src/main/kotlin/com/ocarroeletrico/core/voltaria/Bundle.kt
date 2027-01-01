@@ -130,6 +130,19 @@ data class VoltariaBundle(
         val order = groups.firstOrNull { it.id == groupId }?.skills ?: return emptyList()
         return order.mapNotNull { slug -> skills.firstOrNull { it.slug == slug } }
     }
+
+    companion object {
+        fun empty(app: String): VoltariaBundle = VoltariaBundle(
+            schema = BUNDLE_SCHEMA,
+            app = app,
+            source = BundleSource("", ""),
+            groups = emptyList(),
+            skills = emptyList(),
+            incentiveSchema = 1,
+            incentives = emptyList(),
+            vehicles = null,
+        )
+    }
 }
 
 /**

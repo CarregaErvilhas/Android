@@ -140,13 +140,16 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
         Text(skill.title, style = MaterialTheme.typography.headlineSmall, color = brand.ink)
         Text(skill.description, style = MaterialTheme.typography.bodyMedium, color = brand.inkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            val guideContext = listOf(skill.title, skill.description, skill.body.take(400)).filter { it.isNotBlank() }.joinToString(" — ")
             TextButton(onClick = {
                 state.aiQuestion = "${skill.title}. $eli5Hint"
+                state.aiContext = guideContext
                 state.aiMode = PromptMode.Eli5
                 state.aiOpen = true
             }) { Text(stringResource(R.string.guide_ai_eli5), fontWeight = FontWeight.Bold) }
             TextButton(onClick = {
                 state.aiQuestion = "${skill.title}. $fullHint"
+                state.aiContext = guideContext
                 state.aiMode = PromptMode.Completo
                 state.aiOpen = true
             }) { Text(stringResource(R.string.guide_ai_full), fontWeight = FontWeight.Bold) }
@@ -171,7 +174,7 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
 
 /** Incentives and deadlines from `knowledge/incentives.json`, dated against today. */
 @Composable
-fun RenovaveisApoios(state: RenovaveisState, lang: String) {
+fun RenovaveisApoios(state: RenovaveisState, lang: String, onOpenUrl: (String) -> Unit) {
     val brand = LocalBrandColors.current
     // The date moves on at midnight: deadline states and ordering follow it.
     var today by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
@@ -194,7 +197,7 @@ fun RenovaveisApoios(state: RenovaveisState, lang: String) {
         if (entries.isEmpty()) {
             Text(stringResource(R.string.incentives_empty), color = brand.inkMuted)
         } else {
-            for (entry in entries.take(40)) {
+            for (entry in entries) {
                 val st = entry.state(today)
                 val label = when (st) {
                     "aberto" -> R.string.state_aberto
@@ -217,7 +220,9 @@ fun RenovaveisApoios(state: RenovaveisState, lang: String) {
                         }
                         Text(entry.text(lang), style = MaterialTheme.typography.bodySmall, color = brand.ink)
                         entry.sourceUrl()?.let { url ->
-                            Text(url, style = MaterialTheme.typography.labelSmall, color = brand.ink(BrandPalette.renovaveis), maxLines = 2)
+                            TextButton(onClick = { onOpenUrl(url) }) {
+                                Text(url, style = MaterialTheme.typography.labelSmall, color = brand.ink(BrandPalette.renovaveis), maxLines = 2)
+                            }
                         }
                     }
                 }

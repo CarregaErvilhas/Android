@@ -20,7 +20,7 @@ class EtagClientTest {
     @Test
     fun conditionalGetSendsIfNoneMatchAndHandles304() {
         val seen = AtomicReference<String?>(null)
-        server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+        server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
             createContext("/bundle.json.gz") { ex ->
                 val inm = ex.requestHeaders.getFirst("If-None-Match")
                 seen.set(inm)
@@ -39,7 +39,7 @@ class EtagClientTest {
             start()
         }
         val client = EtagClient(JvmHttpTransport("test-agent"))
-        val url = "http://127.0.0.1:${server!!.address.port}/bundle.json.gz"
+        val url = "http://localhost:${server!!.address.port}/bundle.json.gz"
 
         val first = client.get(url)
         assertFalse(first.notModified)

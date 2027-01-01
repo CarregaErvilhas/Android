@@ -1,9 +1,13 @@
 package com.ocarroeletrico.app
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -24,6 +28,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,7 +50,9 @@ import com.ocarroeletrico.uikit.MascotSize
 import com.ocarroeletrico.uikit.SectionHeading
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.ByteArrayOutputStream
 
 /** Complete mode, tab 4: olh'o'posto community — no background radar; the radar lives in Cabo Solto. */
 @Composable
@@ -70,9 +77,19 @@ fun ComunidadeScreen(state: CarroState, onOpenPhoto: () -> Unit, onOpenUrl: (Str
                 val missions = state.missions
                 if (missions.isNullOrEmpty()) {
                     Text(stringResource(R.string.comunidade_missions_empty), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    if (state.missionsTried) {
+                        OutlinedButton(onClick = { state.retryMissions() }) { Text(stringResource(R.string.retry)) }
+                    }
                 } else {
                     for (place in missions.take(8)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val links = linksFor(place.id, lang == "en")
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenUrl(links.page) }
+                                .padding(vertical = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(place.name.of(lang), style = MaterialTheme.typography.titleSmall, color = brand.ink, modifier = Modifier.weight(1f))
                                 if (place.photo) StatusPill(stringResource(R.string.comunidade_mission_photo), BrandPalette.oop)
@@ -130,6 +147,7 @@ fun ComunidadeScreen(state: CarroState, onOpenPhoto: () -> Unit, onOpenUrl: (Str
 fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
     val context = LocalContext.current
     val brand = LocalBrandColors.current
+    val scope = rememberCoroutineScope()
     var uri by remember { mutableStateOf<Uri?>(null) }
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var meta by remember { mutableStateOf<PhotoMeta?>(null) }
@@ -199,13 +217,19 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
             if (clean == false) {
                 Button(
                     onClick = {
-                        val stripped = PhotoFile.strip(current)
-                        if (stripped != null) {
-                            bytes = stripped
-                            meta = PhotoFile.read(stripped)
-                            clean = PhotoFile.isClean(stripped)
-                        } else {
-                            failed = true
+                        scope.launch {
+                            val orientation = meta?.orientation ?: 1
+                            val stripped = withContext(Dispatchers.IO) {
+                                val normalized = if (orientation != 1) applyOrientation(current, orientation) else current
+                                normalized?.let(PhotoFile::strip)
+                            }
+                            if (stripped != null) {
+                                bytes = stripped
+                                meta = PhotoFile.read(stripped)
+                                clean = PhotoFile.isClean(stripped)
+                            } else {
+                                failed = true
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -220,5 +244,30 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
             }
         }
         Spacer(Modifier.height(16.dp))
+    }
+}
+
+/** Bakes a non-normal EXIF orientation (2..8) into the JPEG pixels before APP1 is stripped. */
+private fun applyOrientation(jpeg: ByteArray, orientation: Int): ByteArray? {
+    val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return null
+    val matrix = Matrix().apply {
+        when (orientation) {
+            2 -> postScale(-1f, 1f)
+            3 -> postRotate(180f)
+            4 -> postScale(1f, -1f)
+            5 -> { postRotate(90f); postScale(-1f, 1f) }
+            6 -> postRotate(90f)
+            7 -> { postRotate(270f); postScale(-1f, 1f) }
+            8 -> postRotate(270f)
+        }
+    }
+    val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+    if (rotated !== src) src.recycle()
+    return try {
+        ByteArrayOutputStream().apply {
+            rotated.compress(Bitmap.CompressFormat.JPEG, 92, this)
+        }.toByteArray()
+    } finally {
+        rotated.recycle()
     }
 }

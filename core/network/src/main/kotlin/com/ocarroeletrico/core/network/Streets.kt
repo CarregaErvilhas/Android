@@ -112,15 +112,17 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
             if (name != "roads" && name != "water") return
             for (feature in features) {
                 var type = 0
-                var tags = ByteArray(0)
-                var shape = ByteArray(0)
+                val tagsBuf = ByteArrayOutputStream()
+                val shapeBuf = ByteArrayOutputStream()
                 Proto(feature).each { field, p ->
                     when (field) {
-                        2 -> tags = p.bytes()
+                        2 -> tagsBuf.write(p.bytes())
                         3 -> type = p.varint().toInt()
-                        4 -> shape = p.bytes()
+                        4 -> shapeBuf.write(p.bytes())
                     }
                 }
+                val tags = tagsBuf.toByteArray()
+                val shape = shapeBuf.toByteArray()
                 if (name == "water") {
                     if (type == 3) water += lines(tile, shape, extent)
                 } else if (type == 2) {
@@ -226,7 +228,9 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
         private class Entry(val id: Long, val run: Long, val length: Long, val from: Long)
 
         private fun index(bytes: ByteArray): List<Entry> = Proto(gunzip(bytes)).run {
-            val n = size(varint())
+            val count = varint()
+            if (count < 0 || count * 4L > remaining || count * 32L > MAX_BYTES) throw IOException("Too many entries: $count")
+            val n = count.toInt()
             var id = 0L
             val ids = LongArray(n) { id += varint(); id }
             val runs = LongArray(n) { varint() }
@@ -278,6 +282,7 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
 private class Proto(val data: ByteArray) {
     private var at = 0
     val more get() = at < data.size
+    val remaining get() = data.size - at
 
     fun varint(): Long {
         var n = 0L

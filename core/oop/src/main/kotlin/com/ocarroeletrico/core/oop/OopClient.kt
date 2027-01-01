@@ -68,7 +68,7 @@ class OopClient(
         val reply = transport.get("$baseUrl/api/v1/stations/${encode(siteId)}")
         if (reply.status != 200) throw OopException.Http(reply.status, errorCode(reply))
         val detail = parseStation(reply.text)
-        cache?.put(CacheKind.Visited, "site:$siteId", reply.body)
+        runCatching { cache?.put(CacheKind.Visited, "site:$siteId", reply.body) }
         return detail
     }
 

@@ -19,10 +19,13 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -77,9 +80,21 @@ fun PrecosOmieScreen(state: CarroState) {
                 if (hourly.isEmpty()) {
                     Text(stringResource(R.string.omie_no_data), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 } else {
-                    val desc = stringResource(R.string.omie_chart_desc)
+                    val cheapest = hourly.minByOrNull { it.price }
+                    val priciest = hourly.maxByOrNull { it.price }
+                    val average = hourly.map { it.price }.average()
+                    val summaryLine = "OMIE: ${omie.current?.let { formatMwh(it, lang) } ?: "—"} €/MWh · ${stringResource(R.string.semaforo_amber)}: ${formatMwh(average, lang)} €/MWh" +
+                        (cheapest?.let { " · ${stringResource(R.string.simple_best_now)}: ${stringResource(R.string.semaforo_hour, it.hour)} (${formatMwh(it.price, lang)} €/MWh)" } ?: "")
+                    val desc = stringResource(R.string.omie_chart_desc) + " " + summaryLine +
+                        (priciest?.let { " · max ${stringResource(R.string.semaforo_hour, it.hour)} (${formatMwh(it.price, lang)} €/MWh)" } ?: "")
                     val barColour = MaterialTheme.colorScheme.primary
-                    val nowHour = java.time.Instant.ofEpochMilli(System.currentTimeMillis()).atZone(java.time.ZoneOffset.UTC).hour
+                    var nowHour by remember { mutableIntStateOf(java.time.Instant.now().atZone(AppGraph.LISBON_ZONE).hour) }
+                    LaunchedEffect(Unit) {
+                        while (true) {
+                            delay(60_000)
+                            nowHour = java.time.Instant.now().atZone(AppGraph.LISBON_ZONE).hour
+                        }
+                    }
                     val highlight = brand.ink(BrandPalette.ceme)
                     Canvas(
                         modifier = Modifier
@@ -101,16 +116,17 @@ fun PrecosOmieScreen(state: CarroState) {
                             )
                         }
                     }
+                    val tickCount = minOf(7, hourly.size)
+                    val tickIndices = if (tickCount <= 1) listOf(0) else (0 until tickCount).map { idx ->
+                        idx * (hourly.size - 1) / (tickCount - 1)
+                    }.distinct()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        for (label in listOf("00h", "04h", "08h", "12h", "16h", "20h", "23h")) {
-                            Text(label, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
+                        for (idx in tickIndices) {
+                            Text("%02dh".format(hourly[idx].hour), style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
                         }
                     }
-                    val cheapest = hourly.minByOrNull { it.price }
-                    val average = hourly.map { it.price }.average()
                     Text(
-                        "OMIE: ${omie.current?.let { formatMwh(it, lang) } ?: "—"} €/MWh · ${stringResource(R.string.semaforo_amber)}: ${formatMwh(average, lang)} €/MWh" +
-                            (cheapest?.let { " · ${stringResource(R.string.simple_best_now)}: ${stringResource(R.string.semaforo_hour, it.hour)} (${formatMwh(it.price, lang)} €/MWh)" } ?: ""),
+                        summaryLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = brand.inkMuted,
                     )
