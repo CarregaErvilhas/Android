@@ -1,0 +1,57 @@
+# Builds and tests the three Android apps and the plain-Kotlin core modules.
+name: Android
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "core/**"
+      - "ui-kit/**"
+      - "apps/**"
+      - "scripts/**"
+      - "gradle/**"
+      - "settings.gradle.kts"
+      - "build.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths: *paths
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Structure and bundle checks (no JDK needed)
+        run: |
+          python3 scripts/check-structure.py
+          python3 scripts/build-voltaria-bundle.py --check
+      - name: Check the Gradle wrapper is Gradle's own
+        run: scripts/check-wrapper.sh
+      - name: Core unit tests
+        run: ./gradlew --no-daemon :core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test
+      - name: Build and lint the apps
+        run: |
+          ./gradlew --no-daemon :apps:carro:lintRelease :apps:carro:assembleRelease
+          ./gradlew --no-daemon :apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease
+          ./gradlew --no-daemon :apps:cabosolto:lintRelease :apps:cabosolto:assembleRelease
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ocarroeletrico-apks
+          path: |
+            apps/carro/build/outputs/apk/release/*.apk
+            apps/renovaveis/build/outputs/apk/release/*.apk
+            apps/cabosolto/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14
