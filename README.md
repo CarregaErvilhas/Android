@@ -54,6 +54,22 @@ python3 scripts/check-structure.py
 python3 scripts/build-voltaria-bundle.py --check
 ```
 
+## Signing
+
+Each app has its own release key, kept out of this repository (`*.p12`, `*.jks` and `*.keystore` are
+git-ignored) and in the `android-release` environment of the repository:
+
+| App | Key | Note |
+| --- | --- | --- |
+| O Carro Elétrico (`carro`) | `carro.p12` | New key, to be created by the maintainer before the first release. |
+| Renováveis (`renovaveis`) | `renovaveis.p12` | New key, to be created by the maintainer before the first release. |
+| Cabo Solto (`cabosolto`) | `cabosolto.p12` | **Must be the existing Cabo Solto key.** Phones only accept an update signed with the same key as the installed app. |
+
+There are no signing keys in the repository or in CI yet: `android.yml` builds and lints unsigned
+release APKs for testing. Release workflows will sign with `zipalign`/`apksigner` outside Gradle, as
+Cabo Solto does today, and will check the certificate SHA-256 before publishing. When a key is lost,
+everyone has to uninstall and start again; keep a backup in a password manager and one other place.
+
 ## Licences
 
 The code in this repository is MIT. The mascots in `brand/grupo/` are brands, outside the licence. Nunito is under the SIL Open Font License 1.1. `ohmigo-mcp` is AGPL-3.0-only and is only ever called over HTTP, never copied here.
