@@ -71,13 +71,13 @@
     <string name="duvida2_verdict">Nos rápidos novos já aceitam Multibanco</string>
     <string name="duvida2_q">Preciso mesmo de ter cartões ou apps para carregar na rua?</string>
     <string name="duvida2_a">Para desenrascar nos postos rápidos já podes encostar o cartão bancário, mas fica 3 € a 5 € mais caro. Se carregas fora de casa, vale a pena ter 1 app gratuita no telemóvel.</string>
-    <string name="duvida3_verdict">Para aos 80% na estrada</string>
-    <string name="duvida3_q">Porque é que dizem para não carregar até aos 100% na autoestrada?</string>
-    <string name="duvida3_a">Os últimos 20% entram muito devagar (como encher um copo até à borda sem entornar): demoras quase o mesmo tempo dos 80% aos 100% que dos 20% aos 80%, e pagas minutos extra.</string>
+    <string name="duvida3_verdict" formatted="false">Para aos 80% na estrada</string>
+    <string name="duvida3_q" formatted="false">Porque é que dizem para não carregar até aos 100% na autoestrada?</string>
+    <string name="duvida3_a" formatted="false">Os últimos 20% entram muito devagar (como encher um copo até à borda sem entornar): demoras quase o mesmo tempo dos 80% aos 100% que dos 20% aos 80%, e pagas minutos extra.</string>
     <string name="read_guide">Ler o guia completo</string>
     <string name="ai_carta">Pedir à IA para escrever a carta ao condomínio</string>
     <string name="ai_cartoes">Pedir à IA para explicar em 1 minuto</string>
-    <string name="ai_80">Perguntar à IA porque é que 80% chega numa viagem</string>
+    <string name="ai_80" formatted="false">Perguntar à IA porque é que 80% chega numa viagem</string>
 
     <!-- Modo Completo: Postos -->
     <string name="postos_title">Postos</string>
@@ -218,8 +218,8 @@
     <string name="garagem_ac">Potência AC (kW)</string>
     <string name="garagem_dc">Potência DC (kW)</string>
     <string name="garagem_volts">Arquitetura (V)</string>
-    <string name="garagem_start">Início %</string>
-    <string name="garagem_target">Objetivo %</string>
+    <string name="garagem_start" formatted="false">Início %</string>
+    <string name="garagem_target" formatted="false">Objetivo %</string>
     <string name="garagem_save">Guardar</string>
     <string name="garagem_remove">Remover veículo</string>
     <string name="garagem_search_brand">Pesquisar marca ou modelo</string>

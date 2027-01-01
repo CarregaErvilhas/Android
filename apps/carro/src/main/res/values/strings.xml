@@ -71,13 +71,13 @@
     <string name="duvida2_verdict">New fast chargers already take bank cards</string>
     <string name="duvida2_q">Do I really need cards or apps to charge on the street?</string>
     <string name="duvida2_a">To get by at fast chargers you can tap a bank card, but it costs €3 to €5 more. If you charge away from home, one free app on the phone is worth it.</string>
-    <string name="duvida3_verdict">Stop at 80% on the road</string>
-    <string name="duvida3_q">Why do they say not to charge to 100% on the motorway?</string>
-    <string name="duvida3_a">The last 20% go in very slowly (like filling a glass to the brim without spilling): the 80% to 100% stretch takes almost as long as 20% to 80%, and you pay extra minutes.</string>
+    <string name="duvida3_verdict" formatted="false">Stop at 80% on the road</string>
+    <string name="duvida3_q" formatted="false">Why do they say not to charge to 100% on the motorway?</string>
+    <string name="duvida3_a" formatted="false">The last 20% go in very slowly (like filling a glass to the brim without spilling): the 80% to 100% stretch takes almost as long as 20% to 80%, and you pay extra minutes.</string>
     <string name="read_guide">Read the full guide</string>
     <string name="ai_carta">Ask AI to write the letter to the building</string>
     <string name="ai_cartoes">Ask AI to explain it in one minute</string>
-    <string name="ai_80">Ask AI why 80% is enough on a trip</string>
+    <string name="ai_80" formatted="false">Ask AI why 80% is enough on a trip</string>
 
     <!-- Complete mode: Stations -->
     <string name="postos_title">Stations</string>
@@ -218,8 +218,8 @@
     <string name="garagem_ac">AC power (kW)</string>
     <string name="garagem_dc">DC power (kW)</string>
     <string name="garagem_volts">Architecture (V)</string>
-    <string name="garagem_start">Start %</string>
-    <string name="garagem_target">Target %</string>
+    <string name="garagem_start" formatted="false">Start %</string>
+    <string name="garagem_target" formatted="false">Target %</string>
     <string name="garagem_save">Save</string>
     <string name="garagem_remove">Remove vehicle</string>
     <string name="garagem_search_brand">Search brand or model</string>
