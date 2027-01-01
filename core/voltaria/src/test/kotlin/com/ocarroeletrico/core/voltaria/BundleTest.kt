@@ -44,8 +44,9 @@ class BundleTest {
         assertNotNull(catalogue)
         assertTrue(catalogue!!.models.size >= 300)
         assertTrue(catalogue.brands().contains("Tesla"))
-        val model3 = catalogue.modelsOf("Tesla").first { it.model == "Model 3" }
-        val version = model3.versions.first { it.batteryKwh != null && it.dcKw != null }
+        // Renault Zoe versions carry both a usable battery and a DC power in Voltaria.
+        val zoe = catalogue.modelsOf("Renault").first { it.model == "Zoe" }
+        val version = zoe.versions.first { it.batteryKwh != null && it.dcKw != null }
         assertTrue(version.batteryKwh!! > 20)
         assertTrue(version.dcKw!! > 50)
         assertTrue(catalogue.fields.containsKey("groups"))

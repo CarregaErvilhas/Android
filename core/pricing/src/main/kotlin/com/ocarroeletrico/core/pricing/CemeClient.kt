@@ -87,7 +87,8 @@ data class SimulateResponse(
 )
 
 /**
- * Client of CEME-v2 (`/v1/session`, `/v1/simulate`, `/v1/omie/*`, `/v1/indexed/quarters`).
+ * Client of CEME-v2 (`/v1/session`, `/v1/simulate`, `/v1/omie/stats`, `/v1/omie/daily`,
+ * `/v1/omie/futures`, `/v1/indexed/quarters`).
  * The web session token is anonymous, valid 24 h and kept in RAM only.
  */
 class CemeClient(
