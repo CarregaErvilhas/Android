@@ -19,7 +19,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.Image
 
 /**
- * The nine mascots of `brand/grupo/*.svg`, generated as Android vectors by `scripts/svg-to-vector.py`.
+ * The nine mascots of the brand's `grupo/` folder (SVG), generated as Android vectors by
+ * `scripts/svg-to-vector.py`.
  * They are brands, outside the MIT licence (see `brand/MASCOTES.md`). The Panoramax logo (`pano`) is
  * not one of ours and is not in this list.
  */

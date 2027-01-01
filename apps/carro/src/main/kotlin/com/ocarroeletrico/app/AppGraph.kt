@@ -43,7 +43,7 @@ import java.io.File
 /** One quarter-hour OMIE price: hour of the UTC day (0..23) and €/MWh. */
 data class HourPrice(val hour: Int, val price: Double)
 
-/** What the "Boa Hora?" and "Preços & OMIE" screens show, read from CEME `/v1/omie/*`. */
+/** What the "Boa Hora?" and "Preços & OMIE" screens show, read from the CEME OMIE endpoints. */
 data class OmieSnapshot(
     val current: Double? = null,
     val today: Double? = null,
