@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -83,8 +84,8 @@ fun PrecosOmieScreen(state: CarroState) {
                     val cheapest = hourly.minByOrNull { it.price }
                     val priciest = hourly.maxByOrNull { it.price }
                     val average = hourly.map { it.price }.average()
-                    val summaryLine = "OMIE: ${omie.current?.let { formatMwh(it, lang) } ?: "—"} €/MWh · ${stringResource(R.string.semaforo_amber)}: ${formatMwh(average, lang)} €/MWh" +
-                        (cheapest?.let { " · ${stringResource(R.string.simple_best_now)}: ${stringResource(R.string.semaforo_hour, it.hour)} (${formatMwh(it.price, lang)} €/MWh)" } ?: "")
+                    val summaryLine = "OMIE: ${omie.current?.let { formatMwh(it, lang) } ?: "—"} €/MWh · ${stringResource(R.string.omie_hourly_avg)}: ${formatMwh(average, lang)} €/MWh" +
+                        (cheapest?.let { " · ${stringResource(R.string.omie_cheapest_hour)}: ${stringResource(R.string.semaforo_hour, it.hour)} (${formatMwh(it.price, lang)} €/MWh)" } ?: "")
                     val desc = stringResource(R.string.omie_chart_desc) + " " + summaryLine +
                         (priciest?.let { " · max ${stringResource(R.string.semaforo_hour, it.hour)} (${formatMwh(it.price, lang)} €/MWh)" } ?: "")
                     val barColour = MaterialTheme.colorScheme.primary
@@ -206,7 +207,12 @@ fun PrecosOmieScreen(state: CarroState) {
                     }
                 }
                 AddCardForm(state)
-                if (state.saveFailed) Text(stringResource(R.string.wallet_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                if (state.vaultError) {
+                    Text(stringResource(R.string.wallet_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    OutlinedButton(onClick = { state.retryVault() }) { Text(stringResource(R.string.retry)) }
+                } else if (state.saveFailed) {
+                    Text(stringResource(R.string.wallet_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 Text(stringResource(R.string.wallet_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 TextButton(onClick = {
                     state.ask(

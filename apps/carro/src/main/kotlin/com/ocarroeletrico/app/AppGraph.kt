@@ -137,10 +137,13 @@ class AppGraph(val app: Application) {
 
     @Volatile
     private var chargers: ChargerSet? = null
+    // Guarded until the initial vault read succeeds so premature or failed loads never overwrite saved data.
     @Volatile
-    private var garageVaultUnavailable: Boolean = false
+    private var garageVaultUnavailable: Boolean = true
     @Volatile
-    private var walletVaultUnavailable: Boolean = false
+    private var walletVaultUnavailable: Boolean = true
+
+    val hasVaultError: Boolean get() = garageVaultUnavailable || walletVaultUnavailable
 
     fun loadBundle(): VoltariaBundle = store.load()
 
@@ -243,7 +246,7 @@ class AppGraph(val app: Application) {
          */
         fun parseOmie(stats: JsonObject, futures: JsonObject?): OmieSnapshot {
             val cards = stats.obj("cards")
-            data class Row(val date: String, val hour: Int, val price: Double)
+            data class Row(val date: String, val epochHour: Long, val hour: Int, val price: Double)
             val rows = stats.arr("recent")?.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val price = o.num("price") ?: return@mapNotNull null
@@ -251,19 +254,19 @@ class AppGraph(val app: Application) {
                 val zoned = runCatching { Instant.parse(utc).atZone(LISBON_ZONE) }.getOrNull()
                     ?: runCatching { OffsetDateTime.parse(utc).atZoneSameInstant(LISBON_ZONE) }.getOrNull()
                 if (zoned != null) {
-                    Row(zoned.toLocalDate().toString(), zoned.hour, price)
+                    Row(zoned.toLocalDate().toString(), zoned.toInstant().epochSecond / 3600L, zoned.hour, price)
                 } else {
                     val date = utc.substringBefore('T').takeIf { it.isNotEmpty() } ?: return@mapNotNull null
                     val hour = utc.substringAfter('T').take(2).toIntOrNull() ?: ((o.num("min") ?: 0.0) / 60.0).toInt()
-                    Row(date, hour, price)
+                    Row(date, hour.toLong(), hour, price)
                 }
             }.orEmpty()
             val todayList = if (rows.isEmpty()) emptyList() else {
-                // One price per hour (the last quarter seen) for the most recent day in the tail.
+                // One price per epoch hour (preserving repeated local hours on autumn DST change) for the latest day.
                 val day = rows.last().date
-                val byHour = LinkedHashMap<Int, Double>()
-                for (row in rows) if (row.date == day) byHour[row.hour] = row.price
-                byHour.entries.sortedBy { it.key }.map { HourPrice(it.key, it.value) }
+                val byHour = LinkedHashMap<Long, HourPrice>()
+                for (row in rows) if (row.date == day) byHour[row.epochHour] = HourPrice(row.hour, row.price)
+                byHour.entries.sortedBy { it.key }.map { it.value }
             }
             val todayValue = cards?.obj("today")?.num("value") ?: todayList.map { it.price }.takeIf { it.isNotEmpty() }?.average()
             val tomorrow = cards?.obj("tomorrow")?.num("value")

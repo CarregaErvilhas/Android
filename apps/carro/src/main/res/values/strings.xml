@@ -125,6 +125,8 @@
     <string name="omie_chart_today">Today</string>
     <string name="omie_chart_tomorrow">Tomorrow</string>
     <string name="omie_no_data">No OMIE data right now.</string>
+    <string name="omie_hourly_avg">Average</string>
+    <string name="omie_cheapest_hour">Cheapest hour</string>
     <string name="omie_chart_desc">Bar chart of the OMIE price for each hour. Cheaper hours are shorter bars.</string>
     <string name="simulador_title">CEME simulator · energy share</string>
     <string name="simulador_energy">Energy</string>

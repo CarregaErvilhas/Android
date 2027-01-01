@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -79,6 +80,8 @@ class CarroState(val graph: AppGraph) {
     var garage by mutableStateOf(Garage())
     var wallet by mutableStateOf(Wallet())
     var diskLoaded by mutableStateOf(false)
+    var vaultError by mutableStateOf(false)
+    var vaultReloadRequest by mutableStateOf(0)
     var saveFailed by mutableStateOf(false)
 
     // RAM only: the position never touches disk.
@@ -150,6 +153,10 @@ class CarroState(val graph: AppGraph) {
         missionsRequest++
     }
 
+    fun retryVault() {
+        vaultReloadRequest++
+    }
+
     fun requestMissions() {
         missionsWanted = true
     }
@@ -161,6 +168,10 @@ class CarroState(val graph: AppGraph) {
 
     /** Saves the garage encrypted and swaps in a fresh instance so Compose recomposes the selection. */
     fun commitGarage(): Boolean {
+        if (!diskLoaded || vaultError) {
+            saveFailed = true
+            return false
+        }
         val ok = graph.saveGarage(garage)
         if (ok) garage = Garage(garage.all, garage.selectedId)
         saveFailed = !ok
@@ -168,6 +179,10 @@ class CarroState(val graph: AppGraph) {
     }
 
     fun commitWallet() {
+        if (!diskLoaded || vaultError) {
+            saveFailed = true
+            return
+        }
         val ok = graph.saveWallet(wallet)
         if (ok) wallet = Wallet(wallet.all)
         saveFailed = !ok
@@ -260,7 +275,11 @@ private fun quoteKeyOf(pos: Point?, vehicle: Vehicle?, chargers: ChargerSet?, wa
 fun CarroRoot(graph: AppGraph) {
     val state = graph.state
     val context = LocalContext.current
+    val configLocales = LocalConfiguration.current.locales
     val scope = rememberCoroutineScope()
+    LaunchedEffect(configLocales) {
+        state.language = graph.settings.language
+    }
     val lang = state.lang()
 
     BrandTheme(theme = state.theme, highContrast = state.highContrast) {
@@ -302,32 +321,36 @@ fun CarroRoot(graph: AppGraph) {
             fetchFresh()
         }
 
-        // On open only: load bundle/vault off the main thread, refresh Voltaria weekly, check versions.json on schedule.
-        LaunchedEffect(Unit) {
-            if (!state.diskLoaded) {
+        // On open (or explicit vault retry): load bundle/vault off the main thread, then refresh weekly/update schedule.
+        LaunchedEffect(Unit, state.vaultReloadRequest) {
+            if (!state.diskLoaded || state.vaultError) {
                 val loaded = withContext(Dispatchers.IO) {
                     DiskState(
-                        bundle = runCatching { graph.loadBundle() }.getOrElse { VoltariaBundle.empty(AppGraph.APP_ID) },
+                        bundle = if (state.diskLoaded) state.bundle else runCatching { graph.loadBundle() }.getOrElse { VoltariaBundle.empty(AppGraph.APP_ID) },
                         garage = runCatching { graph.loadGarage() }.getOrElse { Garage() },
                         wallet = runCatching { graph.loadWallet() }.getOrElse { Wallet() },
-                        update = runCatching { graph.directUpdater.state }.getOrElse { AppUpdate() },
+                        update = if (state.diskLoaded) state.update else runCatching { graph.directUpdater.state }.getOrElse { AppUpdate() },
                     )
                 }
                 state.bundle = loaded.bundle
                 state.garage = loaded.garage
                 state.wallet = loaded.wallet
                 state.update = loaded.update
+                state.vaultError = graph.hasVaultError
+                if (!state.vaultError) state.saveFailed = false
                 state.diskLoaded = true
             }
-            withContext(Dispatchers.IO) {
-                runCatching { graph.settings.installedAt(BuildConfig.VERSION_NAME) }
-                when (val result = runCatching { graph.refreshVoltaria() }.getOrNull()) {
-                    is com.ocarroeletrico.core.voltaria.RefreshResult.Updated -> state.bundle = result.bundle
-                    else -> Unit
+            if (state.vaultReloadRequest == 0) {
+                withContext(Dispatchers.IO) {
+                    runCatching { graph.settings.installedAt(BuildConfig.VERSION_NAME) }
+                    when (val result = runCatching { graph.refreshVoltaria() }.getOrNull()) {
+                        is com.ocarroeletrico.core.voltaria.RefreshResult.Updated -> state.bundle = result.bundle
+                        else -> Unit
+                    }
+                    runCatching { graph.directUpdater.checkOnOpen() }.getOrNull()?.let { state.update = it }
                 }
-                runCatching { graph.directUpdater.checkOnOpen() }.getOrNull()?.let { state.update = it }
+                if (state.position == null) lastKnown(context)?.let { state.position = it }
             }
-            if (state.position == null) lastKnown(context)?.let { state.position = it }
         }
 
         // Android's installer answers come back through InstallResults (kept while no listener is attached).
@@ -349,8 +372,8 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // Chargers: downloaded whole into RAM when the Complete mode or a location needs them.
-        // The "tried" flag is set only after the load finishes, so a cancelled load is retried.
-        LaunchedEffect(mode, state.position, state.chargersRequest) {
+        // Including chargersLoading in keys guarantees a cancelled in-flight load restarts cleanly after rotation.
+        LaunchedEffect(mode, state.position, state.chargersRequest, state.chargersLoading) {
             if ((mode == AppMode.Complete || state.position != null) && state.chargers == null && !state.chargersTried && !state.chargersLoading) {
                 state.chargersLoading = true
                 try {
@@ -395,7 +418,7 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // OMIE only when its screens are open.
-        LaunchedEffect(tab, state.omieRequest) {
+        LaunchedEffect(tab, state.omieRequest, state.omieLoading) {
             if ((tab == "boa_hora" || tab == "precos") && !state.omieTried && !state.omieLoading) {
                 state.omieLoading = true
                 try {
@@ -416,7 +439,7 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // Community: missions load only when the Community tab or the mission filter is opened.
-        LaunchedEffect(tab, state.missionsWanted, state.missionsRequest) {
+        LaunchedEffect(tab, state.missionsWanted, state.missionsRequest, state.missionsLoading) {
             if ((tab == "comunidade" || state.missionsWanted) && !state.missionsTried && !state.missionsLoading) {
                 state.missionsLoading = true
                 try {

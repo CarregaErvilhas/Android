@@ -40,7 +40,7 @@ class VoltariaStore(
         metaFile.writeText((meta.etag ?: "-") + "\n" + meta.lastCheckedMs + "\n")
     }
 
-    val etag: String? get() = readMeta().etag
+    val etag: String? get() = if (bundleFile.isFile) readMeta().etag else null
     val lastCheckedMs: Long get() = readMeta().lastCheckedMs
 
     /**

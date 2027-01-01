@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Makes the release signing key for one app, once, on your own computer, and uploads it to a
 # per-app GitHub Actions environment. Needs openssl and gh (signed in as an admin of the repo).
+# Run by one maintainer at a time when bootstrapping a new app's release environment.
 #
 #   scripts/new-key.sh carro
 #   scripts/new-key.sh renovaveis
@@ -54,15 +55,26 @@ if grep -q '^ANDROID_KEYSTORE[[:space:]]' <<< "$secrets"; then
   echo "GitHub already has the key for $app in $environment. With another one, nobody could update: stopping here." >&2
   exit 1
 fi
+vars=$(gh variable list -R "$repo" -e "$environment")
+if grep -q '^ANDROID_CERT_SHA256[[:space:]]' <<< "$vars"; then
+  echo "GitHub already has ANDROID_CERT_SHA256 for $app in $environment. Stopping to avoid mismatched signing credentials." >&2
+  exit 1
+fi
 policies="repos/$repo/environments/$environment/deployment-branch-policies"
-allowed=$(gh api "$policies" --jq '.branch_policies[] | select(.type == "branch") | .name')
-if ! grep -qxF main <<< "$allowed"; then
+existing=$(gh api --paginate "$policies" --jq '.branch_policies[] | "\(.type):\(.name)"')
+unexpected=$(grep -vxF 'branch:main' <<< "$existing" || true)
+if [ -n "$unexpected" ]; then
+  echo "Environment $environment allows non-main refs ($unexpected). Remove them in GitHub settings before uploading signing secrets." >&2
+  exit 1
+fi
+if ! grep -qxF 'branch:main' <<< "$existing"; then
   gh api -X POST "$policies" -f name=main -f type=branch > /dev/null
 fi
 
 mkdir "$folder"
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+cleanup() { rm -rf "$work"; }
+trap cleanup EXIT
 openssl rand -hex 24 | tr -d '\n' > "$folder/password.txt"
 openssl req -x509 -newkey rsa:4096 -sha256 -days 18250 -nodes \
   -subj "/O=O Carro Eletrico/CN=$cn" -keyout "$work/key.pem" -out "$work/cert.pem" 2> /dev/null
@@ -73,9 +85,21 @@ openssl pkcs12 -export -name "$app" -inkey "$work/key.pem" -in "$work/cert.pem" 
   -passout "file:$folder/password.txt" -out "$folder/${app}.p12"
 openssl x509 -in "$work/cert.pem" -outform DER | openssl dgst -sha256 | sed 's/.*= *//' | tr -d '\n' > "$folder/certificate-sha256.txt"
 
+upload_failed() {
+  cat >&2 <<RECOVERY
+
+Upload stopped partway through. Do NOT generate a new key; finish uploading the files kept in $folder:
+  openssl base64 -A -in "$folder/${app}.p12" | gh secret set ANDROID_KEYSTORE -R "$repo" -e "$environment"
+  gh secret set ANDROID_KEYSTORE_PASSWORD -R "$repo" -e "$environment" < "$folder/password.txt"
+  gh variable set ANDROID_CERT_SHA256 -R "$repo" -e "$environment" < "$folder/certificate-sha256.txt"
+RECOVERY
+}
+trap upload_failed ERR
+
 openssl base64 -A -in "$folder/${app}.p12" | gh secret set ANDROID_KEYSTORE -R "$repo" -e "$environment"
 gh secret set ANDROID_KEYSTORE_PASSWORD -R "$repo" -e "$environment" < "$folder/password.txt"
 gh variable set ANDROID_CERT_SHA256 -R "$repo" -e "$environment" < "$folder/certificate-sha256.txt"
+trap - ERR
 
 cat <<END
 

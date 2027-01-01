@@ -198,7 +198,7 @@ class DirectUpdater(
     fun install(): Boolean {
         val (url, expected) = synchronized(lock) {
             val version = state.version ?: return false
-            if (state.busy || state.session != null) return false
+            if (state.busy || state.confirm != null) return false
             state = state.copy(busy = true, failed = false)
             val resolvedUrl = prefs.getString("url", null)?.let { if (it.startsWith("https://")) it else DOWNLOAD_BASE_URL + it.trimStart('/') }
                 ?: "$DOWNLOAD_BASE_URL$appId-$version.apk"

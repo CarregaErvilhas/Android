@@ -129,7 +129,12 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
 
         val atCapacity = state.garage.size >= Garage.MAX_VEHICLES
         if (atCapacity) Text(stringResource(R.string.garagem_limit), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
-        if (state.saveFailed) Text(stringResource(R.string.garagem_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        if (state.vaultError) {
+            Text(stringResource(R.string.garagem_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            OutlinedButton(onClick = { state.retryVault() }) { Text(stringResource(R.string.retry)) }
+        } else if (state.saveFailed) {
+            Text(stringResource(R.string.garagem_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = {
                 editing = Vehicle(id = "custom-${System.currentTimeMillis()}", nickname = null, batteryKwh = 50.0, startPct = 20, targetPct = 80, acKw = 11.0, dcKw = 100.0)

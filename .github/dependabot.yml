@@ -16,7 +16,7 @@ updates:
       prefix: "deps"
 
   # brand/ (group kit) and voltaria/ (skills and knowledge the bundle is built from):
-  # proposes the newest release tag of each.
+  # proposes the newest release tag when pinned to a tag (or a newer commit if pinned past the latest tag).
   - package-ecosystem: "gitsubmodule"
     directory: "/"
     schedule:

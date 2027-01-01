@@ -229,7 +229,7 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
 
         private fun index(bytes: ByteArray): List<Entry> = Proto(gunzip(bytes)).run {
             val count = varint()
-            if (count < 0 || count * 4L > remaining || count * 32L > MAX_BYTES) throw IOException("Too many entries: $count")
+            if (count < 0 || count > remaining.toLong() / 4L || count > MAX_BYTES.toLong() / 32L) throw IOException("Too many entries: $count")
             val n = count.toInt()
             var id = 0L
             val ids = LongArray(n) { id += varint(); id }

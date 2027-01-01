@@ -217,12 +217,14 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
             if (clean == false) {
                 Button(
                     onClick = {
+                        val selectedUri = uri
                         scope.launch {
                             val orientation = meta?.orientation ?: 1
                             val stripped = withContext(Dispatchers.IO) {
                                 val normalized = if (orientation != 1) applyOrientation(current, orientation) else current
                                 normalized?.let(PhotoFile::strip)
                             }
+                            if (uri != selectedUri) return@launch
                             if (stripped != null) {
                                 bytes = stripped
                                 meta = PhotoFile.read(stripped)
@@ -247,27 +249,52 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
     }
 }
 
-/** Bakes a non-normal EXIF orientation (2..8) into the JPEG pixels before APP1 is stripped. */
-private fun applyOrientation(jpeg: ByteArray, orientation: Int): ByteArray? {
-    val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) ?: return null
-    val matrix = Matrix().apply {
-        when (orientation) {
-            2 -> postScale(-1f, 1f)
-            3 -> postRotate(180f)
-            4 -> postScale(1f, -1f)
-            5 -> { postRotate(90f); postScale(-1f, 1f) }
-            6 -> postRotate(90f)
-            7 -> { postRotate(270f); postScale(-1f, 1f) }
-            8 -> postRotate(270f)
+/**
+ * Bakes a non-normal EXIF orientation (2..8) into the JPEG pixels before APP1 is stripped.
+ * Reads bounds first and downsamples photos above 16 MP so two bitmaps never exhaust app memory.
+ */
+private fun applyOrientation(jpeg: ByteArray, orientation: Int): ByteArray? = try {
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, bounds)
+    val w = bounds.outWidth
+    val h = bounds.outHeight
+    if (w <= 0 || h <= 0) {
+        null
+    } else {
+        var sample = 1
+        while ((w.toLong() / sample) * (h.toLong() / sample) > 16_000_000L) sample *= 2
+        val opts = BitmapFactory.Options().apply { inSampleSize = sample }
+        val src = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size, opts)
+        if (src == null) {
+            null
+        } else {
+            val matrix = Matrix().apply {
+                when (orientation) {
+                    2 -> postScale(-1f, 1f)
+                    3 -> postRotate(180f)
+                    4 -> postScale(1f, -1f)
+                    5 -> { postRotate(90f); postScale(-1f, 1f) }
+                    6 -> postRotate(90f)
+                    7 -> { postRotate(270f); postScale(-1f, 1f) }
+                    8 -> postRotate(270f)
+                }
+            }
+            val rotated = try {
+                Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+            } catch (e: Throwable) {
+                src.recycle()
+                throw e
+            }
+            if (rotated !== src) src.recycle()
+            try {
+                ByteArrayOutputStream().apply {
+                    rotated.compress(Bitmap.CompressFormat.JPEG, 92, this)
+                }.toByteArray()
+            } finally {
+                rotated.recycle()
+            }
         }
     }
-    val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
-    if (rotated !== src) src.recycle()
-    return try {
-        ByteArrayOutputStream().apply {
-            rotated.compress(Bitmap.CompressFormat.JPEG, 92, this)
-        }.toByteArray()
-    } finally {
-        rotated.recycle()
-    }
+} catch (_: OutOfMemoryError) {
+    null
 }
