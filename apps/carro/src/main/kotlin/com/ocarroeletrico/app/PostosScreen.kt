@@ -183,8 +183,9 @@ private fun StationRow(site: ChargerSite, siteQuote: SiteQuote?, distance: Doubl
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     val best = siteQuote?.best
-                    if (best?.total != null) {
-                        Text(formatEur(best.total, lang), style = MaterialTheme.typography.titleMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                    val bestTotal = best?.total
+                    if (bestTotal != null) {
+                        Text(formatEur(bestTotal, lang), style = MaterialTheme.typography.titleMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
                         best.label?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted) }
                     } else {
                         Text(site.id, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
