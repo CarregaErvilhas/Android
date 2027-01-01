@@ -47,10 +47,10 @@
     <string name="simple_hora_title_cheap">Yes, electricity is cheap right now</string>
     <string name="simple_hora_title_pricey">Electricity is expensive right now</string>
     <string name="simple_hora_title_fair">Electricity is at a fair price</string>
-    <string name="simple_hora_sub_fair">The current market price is close to today's average. Neither especially cheap nor expensive.</string>
+    <string name="simple_hora_sub_fair">The current market price is close to today\'s average. Neither especially cheap nor expensive.</string>
     <string name="simple_hora_title_unknown">No price for today yet</string>
-    <string name="simple_hora_sub_cheap">The current market price is well below today's average. If your tariff follows the market, this is a good time to charge.</string>
-    <string name="simple_hora_sub_pricey">The current market price is well above today's average. If you can wait, charge when it drops.</string>
+    <string name="simple_hora_sub_cheap">The current market price is well below today\'s average. If your tariff follows the market, this is a good time to charge.</string>
+    <string name="simple_hora_sub_pricey">The current market price is well above today\'s average. If you can wait, charge when it drops.</string>
     <string name="simple_hora_sub_unknown">The OMIE market prices for today are not available right now. Try again later.</string>
     <string name="semaforo_title">Electricity traffic light</string>
     <string name="semaforo_green">Very cheap</string>
