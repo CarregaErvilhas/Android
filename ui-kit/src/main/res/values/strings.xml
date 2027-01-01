@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uikit_ask_ai">Ask AI</string>
+    <string name="uikit_ask_ai_title">Ask AI on your phone</string>
+    <string name="uikit_ask_ai_desc">Choose an assistant. The prompt is handed to it through Android\'s share sheet; this app sends nothing itself.</string>
+    <string name="uikit_ask_ai_prompt_label">Prompt to send</string>
+    <string name="uikit_ask_ai_apps">AI apps on your phone, or any other through Share</string>
+    <string name="uikit_ask_ai_eli5">Simple (no acronyms)</string>
+    <string name="uikit_ask_ai_complete">Complete</string>
+    <string name="uikit_ask_ai_share">Another app…</string>
+    <string name="uikit_ai_unavailable">No app took the text. It is now on the clipboard.</string>
+    <string name="uikit_vehicle_next">Next vehicle</string>
+    <string name="uikit_vehicle_previous">Previous vehicle</string>
+    <string name="uikit_open_garage">Open garage</string>
+    <string name="uikit_mode_label">Mode</string>
+    <string name="uikit_mode_simple">Simple</string>
+    <string name="uikit_mode_complete">Complete</string>
+    <string name="uikit_onboarding_title">How do you want to use the app?</string>
+    <string name="uikit_onboarding_simple">Simple mode</string>
+    <string name="uikit_onboarding_simple_desc">No acronyms. One clear answer for each question: where to charge, when electricity is cheap, and everyday doubts.</string>
+    <string name="uikit_onboarding_complete">Complete mode</string>
+    <string name="uikit_onboarding_complete_desc">Map, station prices, CEME simulator, OMIE market, Voltaria guides and the community.</string>
+    <string name="uikit_onboarding_continue">Continue</string>
+    <string name="uikit_profile">Profile and settings</string>
+    <string name="uikit_theme">Theme</string>
+    <string name="uikit_theme_system">System</string>
+    <string name="uikit_theme_light">Light</string>
+    <string name="uikit_theme_dark">Dark</string>
+    <string name="uikit_high_contrast">High contrast</string>
+    <string name="uikit_language">Language</string>
+    <string name="uikit_about">About / The group</string>
+    <string name="uikit_close">Close</string>
+    <string name="uikit_copy">Copy</string>
+    <string name="uikit_copied">Copied to the clipboard</string>
+    <string name="uikit_share">Share…</string>
+    <string name="uikit_update_title">A new version is available</string>
+    <string name="uikit_update_later">Not now</string>
+    <string name="uikit_update_install">Install</string>
+    <string name="uikit_nav_sections">Main sections</string>
+    <string name="uikit_back">Back</string>
+    <string name="uikit_loading">Loading</string>
+    <string name="uikit_retry">Try again</string>
+</resources>

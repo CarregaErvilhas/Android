@@ -1,0 +1,195 @@
+package com.ocarroeletrico.uikit
+
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** System, light or dark, as the three-state switch in the profile sheet. */
+enum class ThemeChoice { System, Light, Dark }
+
+/** One site's accent: the mascot colour and a darker (light theme) or lighter (dark theme) ink for text. */
+data class SiteAccent(val colour: Color, val inkLight: Color, val inkDark: Color)
+
+/**
+ * The group's site colours from `brand/group.json` (and the mockup). Text and controls use [SiteAccent.inkLight]
+ * or [SiteAccent.inkDark] whenever the raw colour does not reach 4.5:1.
+ */
+object BrandPalette {
+    val carro = SiteAccent(Color(0xFFFF6B4A), Color(0xFFC2410C), Color(0xFFFF947A))
+    val renovaveis = SiteAccent(Color(0xFF4D7C0F), Color(0xFF3F6212), Color(0xFFA3E635))
+    val ohmigo = SiteAccent(Color(0xFF22C55E), Color(0xFF15803D), Color(0xFF4ADE80))
+    val voltaria = SiteAccent(Color(0xFF2F5BD0), Color(0xFF2448A8), Color(0xFF8EAAFF))
+    val ceme = SiteAccent(Color(0xFFDB2777), Color(0xFFBE185D), Color(0xFFF472B6))
+    val nap = SiteAccent(Color(0xFF0284C7), Color(0xFF0369A1), Color(0xFF38BDF8))
+    val oop = SiteAccent(Color(0xFFF2B33D), Color(0xFF92400E), Color(0xFFFCD34D))
+    val cabosolto = SiteAccent(Color(0xFF0F5C59), Color(0xFF0F5C59), Color(0xFF5EEAD4))
+    val ampere = SiteAccent(Color(0xFF8B5CF6), Color(0xFF6D28D9), Color(0xFFC4B5FD))
+    val bolt = Color(0xFFFACC15)
+}
+
+/** Colours that are not Material roles: the neutral surfaces of the group and the site accents. */
+data class BrandColors(
+    val appBackground: Color,
+    val card: Color,
+    val subtle: Color,
+    val ink: Color,
+    val inkMuted: Color,
+    val inkSoft: Color,
+    val line: Color,
+    val highContrast: Boolean,
+    val dark: Boolean,
+) {
+    /** Text colour for a site accent, readable in this theme. */
+    fun ink(accent: SiteAccent): Color = if (highContrast) (if (dark) Color.White else Color.Black) else if (dark) accent.inkDark else accent.inkLight
+
+    /** Container tint of an accent: a light wash that keeps the ink readable. */
+    fun wash(accent: SiteAccent): Color = if (dark) accent.colour.copy(alpha = 0.18f) else accent.colour.copy(alpha = 0.14f)
+}
+
+val LocalBrandColors = staticCompositionLocalOf {
+    BrandColors(
+        appBackground = Color(0xFFF6F8FB), card = Color.White, subtle = Color(0xFFEDF1F7), ink = Color(0xFF0F172A),
+        inkMuted = Color(0xFF475569), inkSoft = Color(0xFF64748B), line = Color(0xFFDBE2EC), highContrast = false, dark = false,
+    )
+}
+
+private val LightScheme = lightColorScheme(
+    primary = Color(0xFFC2410C), onPrimary = Color.White,
+    primaryContainer = Color(0xFFFFE4D9), onPrimaryContainer = Color(0xFF3B0E00),
+    secondary = Color(0xFF475569), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE2E8F0), onSecondaryContainer = Color(0xFF0F172A),
+    background = Color(0xFFF6F8FB), onBackground = Color(0xFF0F172A),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF0F172A),
+    surfaceVariant = Color(0xFFEDF1F7), onSurfaceVariant = Color(0xFF475569),
+    surfaceTint = Color(0xFFC2410C),
+    surfaceBright = Color.White, surfaceDim = Color(0xFFE2E8F0),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFF8FAFC), surfaceContainer = Color(0xFFF1F5F9),
+    surfaceContainerHigh = Color(0xFFE9EEF5), surfaceContainerHighest = Color(0xFFE2E8F0),
+    outline = Color(0xFF64748B), outlineVariant = Color(0xFFDBE2EC),
+    error = Color(0xFFB91C1C), onError = Color.White, errorContainer = Color(0xFFFEE2E2), onErrorContainer = Color(0xFF450A0A),
+)
+
+private val DarkScheme = darkColorScheme(
+    primary = Color(0xFFFF947A), onPrimary = Color(0xFF3B0E00),
+    primaryContainer = Color(0xFF7C2D12), onPrimaryContainer = Color(0xFFFFE4D9),
+    secondary = Color(0xFFCBD5E1), onSecondary = Color(0xFF0F172A),
+    secondaryContainer = Color(0xFF1E293B), onSecondaryContainer = Color(0xFFF1F5F9),
+    background = Color(0xFF0D1321), onBackground = Color(0xFFF1F5F9),
+    surface = Color(0xFF162033), onSurface = Color(0xFFF1F5F9),
+    surfaceVariant = Color(0xFF1E293B), onSurfaceVariant = Color(0xFFCBD5E1),
+    surfaceTint = Color(0xFFFF947A),
+    surfaceBright = Color(0xFF263449), surfaceDim = Color(0xFF0D1321),
+    surfaceContainerLowest = Color(0xFF090E1A), surfaceContainerLow = Color(0xFF111827), surfaceContainer = Color(0xFF162033),
+    surfaceContainerHigh = Color(0xFF1E293B), surfaceContainerHighest = Color(0xFF283548),
+    outline = Color(0xFF94A3B8), outlineVariant = Color(0xFF283548),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005), errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
+)
+
+// High contrast: pure black or pure white surfaces, full-contrast text and stronger outlines. Colour
+// is never the only signal in the UI, so raising contrast cannot hide a state.
+private val LightHighContrast = lightColorScheme(
+    primary = Color(0xFF7A2A00), onPrimary = Color.White,
+    primaryContainer = Color.White, onPrimaryContainer = Color.Black,
+    secondary = Color.Black, onSecondary = Color.White,
+    secondaryContainer = Color.White, onSecondaryContainer = Color.Black,
+    background = Color.White, onBackground = Color.Black,
+    surface = Color.White, onSurface = Color.Black,
+    surfaceVariant = Color.White, onSurfaceVariant = Color.Black,
+    surfaceTint = Color.Black,
+    surfaceBright = Color.White, surfaceDim = Color.White,
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color.White, surfaceContainer = Color.White,
+    surfaceContainerHigh = Color.White, surfaceContainerHighest = Color.White,
+    outline = Color.Black, outlineVariant = Color.Black,
+    error = Color(0xFF8B0000), onError = Color.White, errorContainer = Color.White, onErrorContainer = Color.Black,
+)
+
+private val DarkHighContrast = darkColorScheme(
+    primary = Color(0xFFFFD7C2), onPrimary = Color.Black,
+    primaryContainer = Color.Black, onPrimaryContainer = Color.White,
+    secondary = Color.White, onSecondary = Color.Black,
+    secondaryContainer = Color.Black, onSecondaryContainer = Color.White,
+    background = Color.Black, onBackground = Color.White,
+    surface = Color.Black, onSurface = Color.White,
+    surfaceVariant = Color.Black, onSurfaceVariant = Color.White,
+    surfaceTint = Color.White,
+    surfaceBright = Color.Black, surfaceDim = Color.Black,
+    surfaceContainerLowest = Color.Black, surfaceContainerLow = Color.Black, surfaceContainer = Color.Black,
+    surfaceContainerHigh = Color.Black, surfaceContainerHighest = Color.Black,
+    outline = Color.White, outlineVariant = Color.White,
+    error = Color(0xFFFFB4AB), onError = Color.Black, errorContainer = Color.Black, onErrorContainer = Color.White,
+)
+
+@OptIn(ExperimentalTextApi::class)
+private val Nunito = FontFamily(listOf(500, 600, 800).map {
+    Font(R.font.nunito, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it)))
+})
+
+private val BrandTypography = Typography().run {
+    fun TextStyle.n(w: Int) = copy(fontFamily = Nunito, fontWeight = FontWeight(w), letterSpacing = 0.sp)
+    copy(
+        displaySmall = displaySmall.n(800), headlineLarge = headlineLarge.n(800), headlineMedium = headlineMedium.n(800),
+        headlineSmall = headlineSmall.n(800), titleLarge = titleLarge.n(800), titleMedium = titleMedium.n(800),
+        titleSmall = titleSmall.n(800),
+        // Nunito is thin at 400, and light text on dark looks thinner still.
+        bodyLarge = bodyLarge.n(500), bodyMedium = bodyMedium.n(500), bodySmall = bodySmall.n(500),
+        labelLarge = labelLarge.n(800), labelMedium = labelMedium.n(600), labelSmall = labelSmall.n(600),
+    )
+}
+
+private val BrandShapes = Shapes(
+    extraSmall = androidx.compose.foundation.shape.RoundedCornerShape(8.dp),
+    small = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+    medium = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+    large = androidx.compose.foundation.shape.RoundedCornerShape(22.dp),
+    extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
+)
+
+/** The group's theme: system/light/dark, high contrast option, Nunito, slate neutrals. */
+@Composable
+fun BrandTheme(
+    theme: ThemeChoice = ThemeChoice.System,
+    highContrast: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (theme) {
+        ThemeChoice.System -> isSystemInDarkTheme()
+        ThemeChoice.Light -> false
+        ThemeChoice.Dark -> true
+    }
+    val scheme = when {
+        highContrast && dark -> DarkHighContrast
+        highContrast -> LightHighContrast
+        dark -> DarkScheme
+        else -> LightScheme
+    }
+    val brand = if (highContrast) {
+        BrandColors(
+            appBackground = if (dark) Color.Black else Color.White, card = if (dark) Color.Black else Color.White,
+            subtle = if (dark) Color.Black else Color.White, ink = if (dark) Color.White else Color.Black,
+            inkMuted = if (dark) Color.White else Color.Black, inkSoft = if (dark) Color.White else Color.Black,
+            line = if (dark) Color.White else Color.Black, highContrast = true, dark = dark,
+        )
+    } else if (dark) {
+        BrandColors(Color(0xFF0D1321), Color(0xFF162033), Color(0xFF1E293B), Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF94A3B8), Color(0xFF283548), false, true)
+    } else {
+        BrandColors(Color(0xFFF6F8FB), Color.White, Color(0xFFEDF1F7), Color(0xFF0F172A), Color(0xFF475569), Color(0xFF64748B), Color(0xFFDBE2EC), false, false)
+    }
+    CompositionLocalProvider(LocalBrandColors provides brand) {
+        MaterialTheme(colorScheme = scheme, typography = BrandTypography, shapes = BrandShapes, content = content)
+    }
+}
