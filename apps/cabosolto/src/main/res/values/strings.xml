@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cabo Solto</string>
+    <string name="tagline">#CaçaAosPostos</string>
+    <string name="subtitle">Silent trip radar for O Carro Elétrico</string>
+    <string name="migration_title">Migration in progress</string>
+    <string name="migration_body">This is the Cabo Solto skeleton in the group\'s Android monorepo. It keeps the same application id (com.ocarroeletrico.cabosolto) and the same signing key as the app you already have, so the next update installs over it without uninstalling.</string>
+    <string name="migration_radar_title">Silent radar and Android Auto</string>
+    <string name="migration_radar_body">Trip alerts, the route and Android Auto come from the existing Cabo Solto app. They move here next, as the only app with a trip service. O Carro Elétrico stays without background location.</string>
+    <string name="migration_companion_title">Two apps, one job each</string>
+    <string name="migration_companion_body">Use O Carro Elétrico for prices, guides and the community every day. Use Cabo Solto for the silent radar on a trip and Android Auto.</string>
+    <string name="privacy_line">For alerts, the maps and the trip, the position never leaves the phone.</string>
+    <string name="open_site">Open cabosolto.ocarroeletrico.com</string>
+    <string name="open_ocarroeletrico">Open ocarroeletrico.com</string>
+</resources>

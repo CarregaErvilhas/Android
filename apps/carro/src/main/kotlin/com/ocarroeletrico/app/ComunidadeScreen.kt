@@ -1,0 +1,203 @@
+package com.ocarroeletrico.app
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ocarroeletrico.core.oop.OOP_BASE_URL
+import com.ocarroeletrico.core.oop.PhotoFile
+import com.ocarroeletrico.core.oop.PhotoMeta
+import com.ocarroeletrico.core.oop.linksFor
+import com.ocarroeletrico.uikit.BrandCard
+import com.ocarroeletrico.uikit.BrandPalette
+import com.ocarroeletrico.uikit.LocalBrandColors
+import com.ocarroeletrico.uikit.Mascot
+import com.ocarroeletrico.uikit.MascotBanner
+import com.ocarroeletrico.uikit.MascotImage
+import com.ocarroeletrico.uikit.MascotSize
+import com.ocarroeletrico.uikit.SectionHeading
+import com.ocarroeletrico.uikit.StatusPill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+/** Complete mode, tab 4: olh'o'posto community — no background radar; the radar lives in Cabo Solto. */
+@Composable
+fun ComunidadeScreen(state: CarroState, onOpenPhoto: () -> Unit, onOpenUrl: (String) -> Unit) {
+    val lang = state.lang()
+    val brand = LocalBrandColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MascotBanner(Mascot.Oop, stringResource(R.string.comunidade_banner_who), stringResource(R.string.comunidade_banner_line))
+        SectionHeading(stringResource(R.string.comunidade_title))
+
+        // Missions #CaçaAosPostos: loaded only when this tab is opened.
+        BrandCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(stringResource(R.string.comunidade_missions), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                Text(stringResource(R.string.comunidade_missions_line), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                val missions = state.missions
+                if (missions.isNullOrEmpty()) {
+                    Text(stringResource(R.string.comunidade_missions_empty), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                } else {
+                    for (place in missions.take(8)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(place.name.of(lang), style = MaterialTheme.typography.titleSmall, color = brand.ink, modifier = Modifier.weight(1f))
+                                if (place.photo) StatusPill(stringResource(R.string.comunidade_mission_photo), BrandPalette.oop)
+                                if (place.maybe) StatusPill(stringResource(R.string.comunidade_mission_maybe), BrandPalette.carro)
+                                if (place.asks.isNotEmpty()) StatusPill(stringResource(R.string.comunidade_mission_ask, place.asks.size), BrandPalette.nap)
+                            }
+                            Text(place.id, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
+                        }
+                    }
+                    val first = missions.first()
+                    val links = linksFor(first.id, lang == "en")
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = onOpenPhoto, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.comunidade_photo_btn), maxLines = 1) }
+                        OutlinedButton(onClick = { onOpenUrl(links.page) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.comunidade_answer_btn), maxLines = 1) }
+                    }
+                }
+            }
+        }
+
+        // The dedicated app: the silent trip radar and Android Auto stay out of this APK.
+        BrandCard {
+            Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(stringResource(R.string.comunidade_cabosolto_title), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                    Text(stringResource(R.string.comunidade_cabosolto_body), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                }
+                Spacer(Modifier.width(8.dp))
+                MascotImage(Mascot.Cabosolto, MascotSize.Small, decorative = true)
+            }
+        }
+
+        // OpenStreetMap account: only for sending photos and comments, encrypted in the Keystore vault.
+        BrandCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.comunidade_account_title), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                Text(stringResource(R.string.comunidade_account_body), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                Text(stringResource(R.string.comunidade_account_scope), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                Text(stringResource(R.string.comunidade_account_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                OutlinedButton(onClick = { onOpenUrl("$OOP_BASE_URL/conta") }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.comunidade_account_signin))
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Photo sheet: Android's own picker, then EXIF/Ultra HDR cleaning checked by `PhotoFile.isClean`. */
+@Composable
+fun PhotoSheet(state: CarroState) {
+    val context = LocalContext.current
+    val brand = LocalBrandColors.current
+    var uri by remember { mutableStateOf<Uri?>(null) }
+    var bytes by remember { mutableStateOf<ByteArray?>(null) }
+    var meta by remember { mutableStateOf<PhotoMeta?>(null) }
+    var clean by remember { mutableStateOf<Boolean?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked -> uri = picked }
+
+    LaunchedEffect(uri) {
+        val picked = uri ?: return@LaunchedEffect
+        val data = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openInputStream(picked)?.use { it.readBytes() } }.getOrNull()
+        }
+        if (data == null) {
+            failed = true
+            return@LaunchedEffect
+        }
+        failed = false
+        bytes = data
+        meta = PhotoFile.read(data)
+        clean = PhotoFile.isClean(data)
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MascotImage(Mascot.Oop, MascotSize.Small, decorative = true)
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.comunidade_photo_title), style = MaterialTheme.typography.titleLarge, color = brand.ink)
+        }
+        Text(stringResource(R.string.comunidade_photo_desc), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+        Text(stringResource(R.string.comunidade_photo_privacy), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+        Button(
+            onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.comunidade_photo_choose)) }
+
+        if (failed) Text(stringResource(R.string.comunidade_photo_unreadable), color = brand.ink)
+        val current = bytes
+        if (current != null) {
+            BrandCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    meta?.takenAt?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = brand.inkMuted) }
+                    when (clean) {
+                        true -> StatusPill(stringResource(R.string.comunidade_photo_clean), BrandPalette.ohmigo)
+                        false -> StatusPill(stringResource(R.string.comunidade_photo_dirty), BrandPalette.carro)
+                        null -> Unit
+                    }
+                }
+            }
+            if (clean == false) {
+                Button(
+                    onClick = {
+                        val stripped = PhotoFile.strip(current)
+                        if (stripped != null) {
+                            bytes = stripped
+                            meta = PhotoFile.read(stripped)
+                            clean = PhotoFile.isClean(stripped)
+                        } else {
+                            failed = true
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.comunidade_photo_clean_btn)) }
+            }
+            if (clean == true) {
+                Text(stringResource(R.string.comunidade_photo_ready), style = MaterialTheme.typography.bodyMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}

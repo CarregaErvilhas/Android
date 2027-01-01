@@ -1,0 +1,286 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">O Carro Elétrico</string>
+    <string name="app_subtitle">Tudo num só bolso</string>
+    <string name="ask_ai">Perguntar à IA</string>
+    <string name="mode_simple_label">Vista: Simples</string>
+    <string name="mode_complete_label">Vista: Completa</string>
+    <string name="profile_title">Perfil e definições</string>
+
+    <!-- Separadores -->
+    <string name="tab_carregar">Carregar</string>
+    <string name="tab_boa_hora">Boa Hora?</string>
+    <string name="tab_duvidas">Dúvidas</string>
+    <string name="tab_postos">Postos</string>
+    <string name="tab_precos">Preços &amp; OMIE</string>
+    <string name="tab_guias">Guias &amp; Lei</string>
+    <string name="tab_comunidade">Comunidade</string>
+
+    <!-- Localização -->
+    <string name="where_am_i">Onde estou</string>
+    <string name="locating">A ver a tua zona…</string>
+    <string name="location_rationale_title">A tua localização fica neste telemóvel</string>
+    <string name="location_rationale_body">É usada para ordenar os postos próximos no telemóvel e para escolher uma célula fixa de 15 km ao pedir preços ao ohmigo. Fica só na memória, nunca é escrita no disco nem enviada.</string>
+    <string name="allow">Permitir</string>
+    <string name="not_now">Agora não</string>
+    <string name="location_denied">Sem localização podes procurar por localidade, operador ou código.</string>
+    <string name="open_settings">Abrir definições</string>
+
+    <!-- Modo Simples: Carregar -->
+    <string name="simple_carregar_title">Precisas de carregar agora?</string>
+    <string name="simple_carregar_sub">Escolhi o posto livre mais rápido e mais barato perto de ti, já com a conta toda feita.</string>
+    <string name="simple_best_now">Melhor escolha agora</string>
+    <string name="simple_you_will_spend">Vais gastar cerca de</string>
+    <string name="simple_from_to">dos %1$d%% aos %2$d%%</string>
+    <string name="simple_time_stopped">Tempo parado</string>
+    <string name="simple_minutes">%1$d min</string>
+    <string name="simple_cheapest">Mais barato</string>
+    <string name="simple_no_account">Sem conta nem cartão</string>
+    <string name="simple_no_quote_yet">Ainda não há preço para a tua zona. Dá acesso à localização ou procura em Postos.</string>
+    <string name="simple_other_options">Outras opções simples perto de ti</string>
+    <string name="simple_explain_ai">Explicar-me este carregamento sem siglas numa app de IA</string>
+    <string name="simple_open_station">Ver posto e preços</string>
+    <string name="simple_km_away">A %1$s km</string>
+    <string name="simple_km_away_m">A %1$d m</string>
+
+    <!-- Modo Simples: Boa Hora? -->
+    <string name="simple_hora_title_cheap">Sim, esta tarde a luz está barata</string>
+    <string name="simple_hora_title_pricey">A luz está cara neste momento</string>
+    <string name="simple_hora_title_fair">A luz está a um preço razoável</string>
+    <string name="simple_hora_title_unknown">Ainda não há preço para hoje</string>
+    <string name="simple_hora_sub_cheap">Há muito sol na rede. Se o teu tarifário acompanha o mercado, aproveita até às 16h.</string>
+    <string name="simple_hora_sub_pricey">Toda a gente está a fazer o jantar. Se puderes, carrega mais tarde ou de madrugada.</string>
+    <string name="simple_hora_sub_unknown">Os preços do mercado OMIE para hoje não estão disponíveis agora. Tenta mais tarde.</string>
+    <string name="semaforo_title">Semáforo da luz</string>
+    <string name="semaforo_green">Muito barata</string>
+    <string name="semaforo_amber">Razoável</string>
+    <string name="semaforo_red">Cara</string>
+    <string name="semaforo_now">Agora</string>
+    <string name="semaforo_hour">%1$02d:00</string>
+    <string name="semaforo_legend">A cor vem sempre com uma palavra e um símbolo, para se ler sem distinguir cores.</string>
+    <string name="semaforo_fixed_tariff_note">Se tens preço fixo em casa, pagas o mesmo a qualquer hora.</string>
+    <string name="semaforo_price_mwh">%1$s €/MWh</string>
+
+    <!-- Modo Simples: Dúvidas -->
+    <string name="duvidas_title">Dúvidas do dia a dia</string>
+    <string name="duvidas_sub">Respostas diretas numa frase, sem juridiquês nem siglas.</string>
+    <string name="duvida1_verdict">Sim, a lei dá-te esse direito</string>
+    <string name="duvida1_q">Posso pôr uma tomada no meu lugar de garagem do prédio?</string>
+    <string name="duvida1_a">Não precisas que os vizinhos votem a favor. Só tens de avisar a administração por escrito 30 dias antes e pagar a instalação ligada ao teu contador.</string>
+    <string name="duvida2_verdict">Nos rápidos novos já aceitam Multibanco</string>
+    <string name="duvida2_q">Preciso mesmo de ter cartões ou apps para carregar na rua?</string>
+    <string name="duvida2_a">Para desenrascar nos postos rápidos já podes encostar o cartão bancário, mas fica 3 € a 5 € mais caro. Se carregas fora de casa, vale a pena ter 1 app gratuita no telemóvel.</string>
+    <string name="duvida3_verdict">Para aos 80% na estrada</string>
+    <string name="duvida3_q">Porque é que dizem para não carregar até aos 100% na autoestrada?</string>
+    <string name="duvida3_a">Os últimos 20% entram muito devagar (como encher um copo até à borda sem entornar): demoras quase o mesmo tempo dos 80% aos 100% que dos 20% aos 80%, e pagas minutos extra.</string>
+    <string name="read_guide">Ler o guia completo</string>
+    <string name="ai_carta">Pedir à IA para escrever a carta ao condomínio</string>
+    <string name="ai_cartoes">Pedir à IA para explicar em 1 minuto</string>
+    <string name="ai_80">Perguntar à IA porque é que 80% chega numa viagem</string>
+
+    <!-- Modo Completo: Postos -->
+    <string name="postos_title">Postos</string>
+    <string name="postos_banner_who">Postos PT · com o Ohmi e o Pic</string>
+    <string name="postos_banner_line">Locais do Postos PT. Custo calculado pelo motor único do ohmigo.</string>
+    <string name="postos_search">Localidade, operador ou código (ex: LRA-00156)</string>
+    <string name="filter_cheapest">Mais baratos</string>
+    <string name="filter_free">Livres agora</string>
+    <string name="filter_dc">Rápidos ≥ 50 kW</string>
+    <string name="filter_quest">Falta foto / dúvida</string>
+    <string name="map_caption">A tua zona é enviada como uma célula fixa de 15 km, nunca a tua posição. GPS só a pedido.</string>
+    <string name="station_pay_with_wallet">Com a tua carteira</string>
+    <string name="station_other_options">Outras opções neste posto</string>
+    <string name="station_saving_outside">Fora da carteira poupavas %1$s €</string>
+    <string name="station_no_price">Sem preço disponível para este posto agora.</string>
+    <string name="station_not_found">Posto não está no modelo da rede.</string>
+    <string name="station_tab_prices">Preços</string>
+    <string name="station_tab_comments">Comentários</string>
+    <string name="station_comments_none">Ainda não há comentários. Abre o posto no olh\'o\'posto para ler ou acrescentar um.</string>
+    <string name="station_open_oop">Abrir no olh\'o\'posto</string>
+    <string name="station_no_results">Nenhum posto corresponde.</string>
+    <string name="station_cell_empty">Ainda não há postos na tua célula de 15 km. Procura por localidade ou código.</string>
+    <string name="station_total">Total</string>
+    <string name="station_kwh_min">%1$s kWh · %2$s min</string>
+    <string name="station_operator_unknown">Operador não indicado</string>
+    <string name="station_connector_dc">Rápido · %1$s</string>
+    <string name="station_connector_ac">Lento · %1$s</string>
+    <string name="status_available">Livre</string>
+    <string name="status_unknown">Desconhecido</string>
+    <string name="status_charging">A carregar</string>
+    <string name="status_down">Avariado</string>
+    <string name="status_other">Outro</string>
+    <string name="station_detail_pick">Escolhe um posto para ver os preços e comentários.</string>
+
+    <!-- Modo Completo: Preços & OMIE -->
+    <string name="omie_title">Preços &amp; OMIE</string>
+    <string name="omie_banner_who">Comparador CEME · Mercado Ibérico</string>
+    <string name="omie_banner_line">Preços de mercado, o simulador CEME e a tua carteira, no mesmo sítio.</string>
+    <string name="omie_kpi_now">OMIE agora</string>
+    <string name="omie_kpi_avg">Média 30 dias</string>
+    <string name="omie_kpi_futures">Futuros M+1</string>
+    <string name="omie_per_mwh">por MWh</string>
+    <string name="omie_omip">Fecho OMIP</string>
+    <string name="omie_chart_title">Preços OMIE quarto a quarto</string>
+    <string name="omie_chart_today">Hoje</string>
+    <string name="omie_chart_tomorrow">Amanhã</string>
+    <string name="omie_no_data">Sem dados OMIE neste momento.</string>
+    <string name="omie_chart_desc">Gráfico de barras do preço OMIE por hora. As horas mais baratas têm barras mais baixas.</string>
+    <string name="simulador_title">Simulador CEME · parcela de energia</string>
+    <string name="simulador_energy">Energia</string>
+    <string name="simulador_kwh">%1$d kWh</string>
+    <string name="simulador_region_cont">Continente</string>
+    <string name="simulador_no_data">Sem resposta do simulador neste momento.</string>
+    <string name="simulador_breakdown">Energia CEME + TAR + IEC + EGME + IVA via CEME /v1. Para o custo completo com a taxa do OPC e ofertas fora da MOBI.E, abre um posto.</string>
+    <string name="wallet_title">A Minha Carteira</string>
+    <string name="wallet_empty">Ainda não tens cartões. Junta os cartões CEME e apps que tens, para os preços aparecerem primeiro com a tua carteira.</string>
+    <string name="wallet_add_card">Juntar cartão</string>
+    <string name="wallet_label_hint">Nome do cartão ou app (ex: Cartão EDP)</string>
+    <string name="wallet_tariff_hint">Id do tarifário CEME (ex: edp-mt-x)</string>
+    <string name="wallet_add">Juntar</string>
+    <string name="wallet_remove">Remover</string>
+    <string name="wallet_mine">Meu</string>
+    <string name="wallet_note">Só os ids dos tarifários CEME que marcas como teus são enviados ao ohmigo. Tudo fica cifrado no telemóvel.</string>
+    <string name="wallet_simulate_ai">Perguntar à IA: comparar o meu perfil fixo vs indexado</string>
+    <string name="wallet_kind_ceme">Cartão CEME</string>
+    <string name="wallet_kind_direct">App direta</string>
+    <string name="wallet_kind_adhoc">Cartão bancário no posto</string>
+    <string name="simulador_ai">Perguntar à IA: comparar um tarifário fixo com um indexado</string>
+
+    <!-- Modo Completo: Guias & Lei -->
+    <string name="guias_title">Guias &amp; Lei</string>
+    <string name="guias_banner_who">Voltaria · com O Carro Elétrico e Renováveis</string>
+    <string name="guias_banner_line">Eu guardo as regras e os dados dos carros. Cada facto traz o artigo da lei.</string>
+    <string name="guias_search">Pesquisar condomínio, DL 93/2025, tarifas, painéis, carros…</string>
+    <string name="group_all">Todos (%1$d temas)</string>
+    <string name="group_casa">Casa</string>
+    <string name="group_rua">Rua</string>
+    <string name="group_carro">Carro</string>
+    <string name="group_dinheiro">Dinheiro</string>
+    <string name="group_pro">Fundo técnico</string>
+    <string name="group_ponte">Solar e tarifa em casa</string>
+    <string name="guias_no_results">Nenhum guia corresponde.</string>
+    <string name="guia_read_files">Ficheiros deste guia</string>
+    <string name="guia_ask_ai">Perguntar à IA sobre este guia</string>
+    <string name="guia_updated">Pacote do Voltaria de %1$s</string>
+    <string name="guia_incentives_title">Apoios e prazos</string>
+    <string name="guia_incentives_empty">Sem apoios neste pacote.</string>
+    <string name="incentive_state_aberto">Aberto</string>
+    <string name="incentive_state_anunciado">Anunciado</string>
+    <string name="incentive_state_fechado">Fechado</string>
+    <string name="incentive_state_futuro">Futuro</string>
+    <string name="incentive_valid_until">até %1$s</string>
+    <string name="guia_ai_eli5_hint">Explica este guia de forma simples, sem siglas.</string>
+    <string name="guia_ai_full_hint">Resume este guia com os números, prazos e a lei.</string>
+
+    <!-- Modo Completo: Comunidade -->
+    <string name="comunidade_title">Comunidade</string>
+    <string name="comunidade_banner_who">olh\'o\'posto · Comunidade</string>
+    <string name="comunidade_banner_line">Junta fotos ou responde a dúvidas quando estás parado. Sem GPS em segundo plano.</string>
+    <string name="comunidade_missions">Missões #CaçaAosPostos</string>
+    <string name="comunidade_missions_line">Locais que precisam de foto ou resposta, carregados só quando abres este separador.</string>
+    <string name="comunidade_missions_empty">Sem missões carregadas. Liga-te à internet para buscar a lista.</string>
+    <string name="comunidade_mission_photo">Falta foto</string>
+    <string name="comunidade_mission_ask">%1$d dúvidas abertas</string>
+    <string name="comunidade_mission_maybe">A confirmar</string>
+    <string name="comunidade_photo_btn">Enviar foto</string>
+    <string name="comunidade_answer_btn">Responder dúvida</string>
+    <string name="comunidade_cabosolto_title">Queres alertas em viagem e Android Auto?</string>
+    <string name="comunidade_cabosolto_body">Para manter esta app leve na bateria e sem permissão de localização permanente, o radar silencioso vive na app separada Cabo Solto.</string>
+    <string name="comunidade_account_title">Conta OpenStreetMap</string>
+    <string name="comunidade_account_body">Só usada ao enviar fotos ou comentários · Keystore Android</string>
+    <string name="comunidade_account_signin">Entrar para enviar fotos e respostas</string>
+    <string name="comunidade_account_signed_in">Sessão iniciada neste telemóvel</string>
+    <string name="comunidade_account_signout">Sair</string>
+    <string name="comunidade_account_note">A entrada com OpenStreetMap acontece no navegador. Esta app nunca vê a palavra-passe.</string>
+    <string name="comunidade_account_scope">Só enviar fotos e comentários precisa de conta.</string>
+    <string name="comunidade_photo_title">Foto e notas · olh\'o\'posto</string>
+    <string name="comunidade_photo_desc">Sem acesso à tua galeria inteira (seletor nativo do Android). Caras e matrículas são desfocadas offline no telemóvel com LiteRT.</string>
+    <string name="comunidade_photo_privacy">EXIF e o mapa de brilho Ultra HDR são limpos antes do envio.</string>
+    <string name="comunidade_photo_choose">Escolher foto e rever a desfocagem</string>
+    <string name="comunidade_photo_clean">Foto limpa: sem EXIF, sem Ultra HDR, nada depois do fim da imagem.</string>
+    <string name="comunidade_photo_dirty">Esta foto ainda traz metadados e tem de ser limpa antes do envio.</string>
+    <string name="comunidade_photo_clean_btn">Limpar a foto</string>
+    <string name="comunidade_photo_ready">Pronta a enviar depois de rever</string>
+    <string name="comunidade_photo_unreadable">Não foi possível ler esta foto.</string>
+
+    <!-- Garagem -->
+    <string name="garagem_title">Garagem</string>
+    <string name="garagem_hint">Desliza o chip da barra de cima para trocar de carro. Toca nele para abrir esta garagem.</string>
+    <string name="garagem_empty">Ainda não há veículos. Junta um do catálogo do Voltaria ou cria-o à mão.</string>
+    <string name="garagem_add_catalogue">Juntar do catálogo</string>
+    <string name="garagem_add_custom">Veículo personalizado</string>
+    <string name="garagem_nickname">Alcunha (fica no telemóvel)</string>
+    <string name="garagem_battery">Bateria útil (kWh)</string>
+    <string name="garagem_ac">Potência AC (kW)</string>
+    <string name="garagem_dc">Potência DC (kW)</string>
+    <string name="garagem_volts">Arquitetura (V)</string>
+    <string name="garagem_start">Início %</string>
+    <string name="garagem_target">Objetivo %</string>
+    <string name="garagem_save">Guardar</string>
+    <string name="garagem_remove">Remover veículo</string>
+    <string name="garagem_search_brand">Pesquisar marca ou modelo</string>
+    <string name="garagem_versions">Versões</string>
+    <string name="garagem_no_battery">Esta versão não tem capacidade de bateria no Voltaria.</string>
+    <string name="garagem_connectors">Fichas</string>
+    <string name="garagem_selected">Selecionado</string>
+    <string name="garagem_cancel">Cancelar</string>
+    <string name="garagem_custom_name">Veículo personalizado</string>
+    <string name="garagem_year_range">%1$d–%2$d</string>
+    <string name="garagem_year_open">%1$d–</string>
+    <string name="garagem_specs">%1$s kWh · %2$s kW DC · %3$s km WLTP</string>
+
+    <!-- Sobre / O grupo -->
+    <string name="sobre_title">Sobre / O grupo</string>
+    <string name="sobre_lead">O Carro Elétrico é uma ferramenta comunitária para quem conduz e para quem vive em Portugal. Explica a mobilidade elétrica e a energia em casa com a lei e a fonte.</string>
+    <string name="sobre_privacy_title">Os nossos compromissos de privacidade</string>
+    <string name="sobre_p1">Zero rastreio, zero anúncios e zero analítica.</string>
+    <string name="sobre_p2">O GPS nunca sai do telemóvel nem toca no disco. Os preços são pedidos para uma célula fixa de 15 km, nunca pela tua posição.</string>
+    <string name="sobre_p3">As alcunhas dos veículos nunca são enviadas. Só os números elétricos vão para o ohmigo.</string>
+    <string name="sobre_p4">Sem Google Play Services e sem identificadores do dispositivo.</string>
+    <string name="sobre_p5">A cache expira: estado ao vivo 15 min, postos visitados 24 h, rascunhos 48 h. A posição vive só na memória.</string>
+    <string name="sobre_licence_title">Licença comunitária</string>
+    <string name="sobre_licence_notice">Ferramenta comunitária, gratuita para quem conduz. O uso comercial ou intensivo precisa de licença, que ajuda a manter os sites no ar.</string>
+    <string name="sobre_licence_cta">Ver licenciamento</string>
+    <string name="sobre_group_title">O grupo</string>
+    <string name="sobre_mascot_note">As mascotes são marcas do grupo e ficam fora da licença MIT. O código é aberto.</string>
+    <string name="sobre_version">Versão %1$s</string>
+    <string name="sobre_here">Estás aqui</string>
+    <string name="sobre_open_site">Abrir o site</string>
+    <string name="sobre_repo">Código no GitHub</string>
+
+    <!-- Atualizações -->
+    <string name="update_available">Há uma versão nova %1$s</string>
+    <string name="update_later">Agora não</string>
+    <string name="update_install">Instalar</string>
+
+    <!-- Gerais -->
+    <string name="error_generic">Algo correu mal. Tenta de novo.</string>
+    <string name="back">Voltar</string>
+    <string name="loading">A carregar</string>
+    <string name="retry">Tentar de novo</string>
+    <string name="no_vehicles_chip">Junta um veículo</string>
+    <string name="ai_context_charge">carregar num posto</string>
+    <string name="ai_context_hora">preços da eletricidade em Portugal</string>
+    <string name="ai_context_duvidas">carregar um carro elétrico em Portugal</string>
+    <string name="ai_context_omie">tarifários CEME e preços OMIE</string>
+    <string name="ai_context_station">carregar neste posto em Portugal</string>
+
+    <string name="option_kind_ceme">Cartão CEME</string>
+    <string name="option_kind_adhoc">Multibanco / TPA</string>
+    <string name="option_kind_direct">Oferta direta</string>
+    <string name="option_kind_opc_direct">Preço do operador</string>
+    <string name="option_yours">Na tua carteira</string>
+    <string name="postos_loading">A carregar postos…</string>
+    <string name="postos_offline">Sem rede para carregar os postos.</string>
+    <string name="postos_count">%1$d postos</string>
+    <string name="station_view">Ver</string>
+    <string name="simulador_popular">Popular</string>
+    <string name="simulador_voltage_mt">Média tensão</string>
+    <string name="simulador_voltage_bt">Baixa tensão</string>
+    <string name="guia_source">Fonte: %1$s</string>
+    <string name="guia_files_show">Ver ficheiros</string>
+    <string name="guia_ai_eli5_button">Simples (sem siglas)</string>
+    <string name="guia_ai_full_button">Completo</string>
+    <string name="garagem_edit">Editar</string>
+    <string name="uikit_close">Fechar</string>
+</resources>

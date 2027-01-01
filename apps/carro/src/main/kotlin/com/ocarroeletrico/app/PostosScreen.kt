@@ -1,0 +1,391 @@
+package com.ocarroeletrico.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ocarroeletrico.core.common.metresBetween
+import com.ocarroeletrico.core.network.ChargerSite
+import com.ocarroeletrico.core.network.GridCell15km
+import com.ocarroeletrico.core.oop.linksFor
+import com.ocarroeletrico.core.pricing.QuoteOption
+import com.ocarroeletrico.core.pricing.SiteQuote
+import com.ocarroeletrico.core.voltaria.VoltariaSearch
+import com.ocarroeletrico.uikit.AgentIntents
+import com.ocarroeletrico.uikit.BrandCard
+import com.ocarroeletrico.uikit.BrandListDetail
+import com.ocarroeletrico.uikit.BrandPalette
+import com.ocarroeletrico.uikit.LocalBrandColors
+import com.ocarroeletrico.uikit.Mascot
+import com.ocarroeletrico.uikit.MascotBanner
+import com.ocarroeletrico.uikit.SectionHeading
+import com.ocarroeletrico.uikit.StatusPill
+import kotlin.math.roundToInt
+
+/** Complete mode, tab 1: stations from Postos PT, priced by ohmigo's single engine. */
+@Composable
+fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
+    val lang = state.lang()
+    var query by remember { mutableStateOf("") }
+    var filter by remember { mutableStateOf("all") }
+    val selectedId = state.selectedStationId
+
+    BrandListDetail(
+        detailOpen = selectedId != null,
+        onBack = { state.selectedStationId = null },
+        modifier = Modifier.fillMaxSize(),
+        list = {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                MascotBanner(Mascot.Nap, stringResource(R.string.postos_banner_who), stringResource(R.string.postos_banner_line))
+                SectionHeading(stringResource(R.string.postos_title), stringResource(R.string.map_caption))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    placeholder = { Text(stringResource(R.string.postos_search)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text(stringResource(R.string.filter_cheapest)) })
+                    FilterChip(selected = filter == "free", onClick = { filter = "free" }, label = { Text(stringResource(R.string.filter_free)) })
+                    FilterChip(selected = filter == "dc", onClick = { filter = "dc" }, label = { Text(stringResource(R.string.filter_dc)) })
+                    FilterChip(selected = filter == "quest", onClick = { filter = "quest" }, label = { Text(stringResource(R.string.filter_quest)) })
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                    if (state.position == null) {
+                        Text(stringResource(R.string.location_denied), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.inkMuted)
+                    }
+                }
+
+                val chargers = state.chargers
+                if (chargers == null) {
+                    BrandCard {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(stringResource(if (state.chargersTried) R.string.postos_offline else R.string.postos_loading), color = LocalBrandColors.current.ink)
+                        }
+                    }
+                    return@Column
+                }
+
+                val quoteById = state.quote?.sites?.associateBy { it.siteId }.orEmpty()
+                val position = state.position
+                val cell = position?.let { GridCell15km.of(it) }
+                val missionIds = state.missions.orEmpty().map { it.id }.toSet()
+                val tokens = VoltariaSearch.tokens(query)
+
+                var pool: List<ChargerSite> = when {
+                    tokens.isNotEmpty() -> chargers.sites.filter { site ->
+                        val haystack = VoltariaSearch.normalize(listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" "))
+                        tokens.all { haystack.contains(it) }
+                    }
+                    cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
+                    else -> chargers.sites.take(60)
+                }
+                pool = when (filter) {
+                    "free" -> pool.filter { quoteById[it.id]?.status == "available" || quoteById[it.id]?.status == "unknown" }
+                    "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
+                    "quest" -> pool.filter { it.id in missionIds }
+                    else -> pool
+                }
+                val sorted = when {
+                    tokens.isNotEmpty() -> pool.sortedBy { it.id }
+                    filter == "cheapest" || filter == "all" -> pool.sortedWith(
+                        compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
+                            .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                    )
+                    else -> pool.sortedBy { site -> position?.let { metresBetween(it, site.at) } ?: 0.0 }
+                }
+
+                if (sorted.isEmpty()) {
+                    BrandCard {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(
+                                stringResource(if (tokens.isNotEmpty()) R.string.station_no_results else R.string.station_cell_empty),
+                                color = LocalBrandColors.current.ink,
+                            )
+                        }
+                    }
+                } else {
+                    Text(stringResource(R.string.postos_count, sorted.size), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
+                    for (site in sorted.take(50)) {
+                        StationRow(
+                            site = site,
+                            siteQuote = quoteById[site.id],
+                            distance = position?.let { metresBetween(it, site.at) },
+                            lang = lang,
+                            onClick = {
+                                state.selectedStationId = site.id
+                                state.stationTab = "precos"
+                            },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        },
+        detail = {
+            if (selectedId != null) {
+                StationDetailPane(state, selectedId)
+            }
+        },
+    )
+}
+
+@Composable
+private fun StationRow(site: ChargerSite, siteQuote: SiteQuote?, distance: Double?, lang: String, onClick: () -> Unit) {
+    val brand = LocalBrandColors.current
+    val maxDc = site.points.filter { it.dc }.maxOfOrNull { it.kw ?: 0.0 }
+    val maxAc = site.points.filter { !it.dc }.maxOfOrNull { it.kw ?: 0.0 }
+    BrandCard(Modifier.clickable(onClick = onClick)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(site.operator ?: stringResource(R.string.station_operator_unknown), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                    Text(
+                        listOfNotNull(site.address, site.city).joinToString(" · ").ifBlank { site.id },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = brand.inkMuted,
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    val best = siteQuote?.best
+                    if (best?.total != null) {
+                        Text(formatEur(best.total, lang), style = MaterialTheme.typography.titleMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                        best.label?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted) }
+                    } else {
+                        Text(site.id, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (distance != null) {
+                    StatusPill(
+                        if (distance < 1000) stringResource(R.string.simple_km_away_m, distance.roundToInt())
+                        else stringResource(R.string.simple_km_away, formatDecimal(distance / 1000.0, 1, lang)),
+                        BrandPalette.nap,
+                    )
+                }
+                if (maxDc != null && maxDc > 0) StatusPill(stringResource(R.string.station_connector_dc, "${formatDecimal(maxDc, 0, lang)} kW"), BrandPalette.nap)
+                if (maxAc != null && maxAc > 0) StatusPill(stringResource(R.string.station_connector_ac, "${formatDecimal(maxAc, 0, lang)} kW"), BrandPalette.voltaria)
+                siteQuote?.status?.let { status ->
+                    val (label, accent) = when (status) {
+                        "available" -> R.string.status_available to BrandPalette.ohmigo
+                        "unknown" -> R.string.status_unknown to BrandPalette.oop
+                        "charging" -> R.string.status_charging to BrandPalette.voltaria
+                        "outOfOrder", "inoperative" -> R.string.status_down to BrandPalette.carro
+                        else -> R.string.status_other to BrandPalette.oop
+                    }
+                    StatusPill(stringResource(label), accent)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StationDetailPane(state: CarroState, siteId: String) {
+    val lang = state.lang()
+    val brand = LocalBrandColors.current
+    val context = LocalContext.current
+    val site = state.chargers?.site(siteId)
+    val siteQuote = state.quote?.site(siteId)
+    val position = state.position
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { state.selectedStationId = null }) { Text("← " + stringResource(R.string.back)) }
+        }
+        Text(site?.operator ?: stringResource(R.string.station_operator_unknown), style = MaterialTheme.typography.headlineSmall, color = brand.ink)
+        Text(
+            listOfNotNull(site?.address, site?.city, siteId).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall,
+            color = brand.inkMuted,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (site != null && position != null) {
+                val d = metresBetween(position, site.at)
+                StatusPill(
+                    if (d < 1000) stringResource(R.string.simple_km_away_m, d.roundToInt()) else stringResource(R.string.simple_km_away, formatDecimal(d / 1000.0, 1, lang)),
+                    BrandPalette.nap,
+                )
+            }
+            site?.points?.maxOfOrNull { it.kw ?: 0.0 }?.takeIf { it > 0 }?.let { kw ->
+                StatusPill("${formatDecimal(kw, 0, lang)} kW", BrandPalette.nap)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = state.stationTab == "precos", onClick = { state.stationTab = "precos" }, label = { Text(stringResource(R.string.station_tab_prices)) })
+            FilterChip(selected = state.stationTab == "comentarios", onClick = { state.stationTab = "comentarios" }, label = { Text(stringResource(R.string.station_tab_comments)) })
+        }
+
+        if (state.stationTab == "precos") {
+            if (siteQuote == null) {
+                BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.station_no_price), color = brand.ink) } }
+            } else if (!siteQuote.found) {
+                BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.station_not_found), color = brand.ink) } }
+            } else if (siteQuote.best == null) {
+                BrandCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(stringResource(R.string.station_no_price), color = brand.ink)
+                        for (line in siteQuote.assumptions) Text(line, style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    }
+                }
+            } else {
+                val split = siteQuote.split(state.wallet.myTariffIds())
+                BrandCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            StatusPill(stringResource(R.string.simple_best_now), BrandPalette.ohmigo)
+                            siteQuote.status?.let { status ->
+                                StatusPill(
+                                    stringResource(
+                                        when (status) {
+                                            "available" -> R.string.status_available
+                                            "unknown" -> R.string.status_unknown
+                                            "charging" -> R.string.status_charging
+                                            "outOfOrder", "inoperative" -> R.string.status_down
+                                            else -> R.string.status_other
+                                        }
+                                    ),
+                                    BrandPalette.nap,
+                                )
+                            }
+                        }
+                        Text(formatEur(siteQuote.best!!.total ?: 0.0, lang), style = MaterialTheme.typography.headlineMedium, color = brand.ink)
+                        val minutes = (siteQuote.session?.get("minutes") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.roundToInt()
+                        val kwh = (siteQuote.session?.get("kwhBilled") as? kotlinx.serialization.json.JsonPrimitive)?.content
+                        if (minutes != null && kwh != null) {
+                            Text(
+                                stringResource(R.string.station_kwh_min, formatDecimal(kwh.toDoubleOrNull() ?: 0.0, 1, lang), minutes.toString()),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = brand.inkMuted,
+                            )
+                        }
+                        siteQuote.best!!.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = brand.ink) }
+                        for (line in siteQuote.assumptions) Text(line, style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    }
+                }
+
+                BrandCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.station_pay_with_wallet), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                        if (split.yours.isEmpty()) {
+                            Text(stringResource(R.string.wallet_empty), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        } else {
+                            for (option in split.yours) OptionRow(option, lang, yours = true)
+                        }
+                    }
+                }
+
+                BrandCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.station_other_options), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                        split.savingOutside?.let {
+                            StatusPill(stringResource(R.string.station_saving_outside, formatDecimal(split.savingEur, 2, lang)), BrandPalette.ohmigo)
+                        }
+                        for (option in split.others) OptionRow(option, lang, yours = false)
+                        if (split.others.isEmpty() && split.yours.isEmpty()) {
+                            for (option in siteQuote.options) OptionRow(option, lang, yours = false)
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { AgentIntents.openWeb(context, linksFor(siteId, lang == "en").page) },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.station_open_oop)) }
+            TextButton(onClick = {
+                state.ask(
+                    "Posto $siteId em ${site?.city ?: "Portugal"}. ${siteQuote?.best?.label ?: ""} ${siteQuote?.best?.total?.let { formatEur(it, lang) } ?: ""}",
+                    com.ocarroeletrico.core.common.PromptMode.Completo,
+                    "carregar neste posto em Portugal",
+                )
+            }) { Text(stringResource(R.string.ask_ai)) }
+        } else {
+            val page = state.comments[siteId]
+            if (page == null) {
+                BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.loading), color = brand.ink) } }
+            } else if (page.comments.isEmpty()) {
+                BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.station_comments_none), color = brand.ink) } }
+            } else {
+                for (comment in page.comments) {
+                    BrandCard {
+                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(comment.author ?: "olh'o'posto", style = MaterialTheme.typography.titleSmall, color = brand.ink)
+                            comment.createdAt?.let { Text(it.take(10), style = MaterialTheme.typography.labelSmall, color = brand.inkMuted) }
+                            Text(comment.text, style = MaterialTheme.typography.bodyMedium, color = brand.ink)
+                        }
+                    }
+                }
+            }
+            OutlinedButton(
+                onClick = { AgentIntents.openWeb(context, linksFor(siteId, lang == "en").page + "#comentarios") },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(stringResource(R.string.station_open_oop)) }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun OptionRow(option: QuoteOption, lang: String, yours: Boolean) {
+    val brand = LocalBrandColors.current
+    val kindLabel = when (option.kind) {
+        "ceme" -> R.string.option_kind_ceme
+        "adhoc" -> R.string.option_kind_adhoc
+        "direct" -> R.string.option_kind_direct
+        "opc_direct" -> R.string.option_kind_opc_direct
+        else -> null
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(option.label ?: option.tariffId ?: option.offerId ?: "", style = MaterialTheme.typography.bodyMedium, color = brand.ink)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (kindLabel != null) Text(stringResource(kindLabel), style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
+                if (yours || option.yours == true) StatusPill(stringResource(R.string.option_yours), BrandPalette.ohmigo)
+            }
+        }
+        option.total?.let {
+            Text(formatEur(it, lang), style = MaterialTheme.typography.titleSmall, color = brand.ink, fontWeight = FontWeight.Bold)
+        }
+    }
+}

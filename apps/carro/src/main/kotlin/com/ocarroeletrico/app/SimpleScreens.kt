@@ -1,0 +1,346 @@
+package com.ocarroeletrico.app
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.ocarroeletrico.core.common.PromptMode
+import com.ocarroeletrico.core.common.metresBetween
+import com.ocarroeletrico.core.pricing.QuoteOption
+import com.ocarroeletrico.core.pricing.SiteQuote
+import com.ocarroeletrico.uikit.BrandCard
+import com.ocarroeletrico.uikit.BrandPalette
+import com.ocarroeletrico.uikit.LocalBrandColors
+import com.ocarroeletrico.uikit.Mascot
+import com.ocarroeletrico.uikit.MascotBanner
+import com.ocarroeletrico.uikit.SectionHeading
+import com.ocarroeletrico.uikit.StatusPill
+import kotlin.math.roundToInt
+
+private fun SiteQuote.stationName(fallback: String): String =
+    listOfNotNull(operator, address, city).firstOrNull { it.isNotBlank() } ?: fallback
+
+private fun SiteQuote.minutes(): Int? = (session?.get("minutes") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.roundToInt()
+private fun SiteQuote.kwhBilled(): String? = (session?.get("kwhBilled") as? kotlinx.serialization.json.JsonPrimitive)?.content
+
+/** Modo Simples, tab 1: "Precisas de carregar agora?" — one clear answer, no acronyms. */
+@Composable
+fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onOpenStation: (String) -> Unit, onOpenGarage: () -> Unit) {
+    val lang = state.lang()
+    val brand = LocalBrandColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MascotBanner(Mascot.Ohmigo, "ohmigo", stringResource(R.string.simple_carregar_sub))
+        SectionHeading(stringResource(R.string.simple_carregar_title))
+
+        val vehicle = state.garage.selectedVehicle
+        if (vehicle == null) {
+            BrandCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.garagem_empty), color = brand.ink)
+                    Button(onClick = onOpenGarage) { Text(stringResource(R.string.garagem_add_catalogue)) }
+                }
+            }
+            return@Column
+        }
+
+        val pos = state.position
+        if (pos == null) {
+            BrandCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.simple_no_quote_yet), color = brand.ink)
+                    Text(stringResource(R.string.location_rationale_body), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    Button(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                }
+            }
+            return@Column
+        }
+
+        val quote = state.quote
+        val ranked = quote?.sites.orEmpty()
+            .filter { it.found && it.best?.total != null }
+            .sortedBy { it.best!!.total!! }
+        if (ranked.isEmpty()) {
+            BrandCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(if (state.quoteTried && state.quoteFailed) R.string.error_generic else R.string.simple_no_quote_yet), color = brand.ink)
+                    OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                }
+            }
+            return@Column
+        }
+
+        val bestSite = ranked.first()
+        val chargers = state.chargers
+        val bestSiteData = chargers?.site(bestSite.siteId)
+        val distance = bestSiteData?.let { metresBetween(pos, it.at) }
+
+        BrandCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatusPill(stringResource(R.string.simple_best_now), BrandPalette.ohmigo)
+                    if (distance != null) {
+                        Text(
+                            if (distance < 1000) stringResource(R.string.simple_km_away_m, distance.roundToInt())
+                            else stringResource(R.string.simple_km_away, formatDecimal(distance / 1000.0, 1, lang)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = brand.inkMuted,
+                        )
+                    }
+                }
+                Text(bestSite.stationName(bestSite.siteId), style = MaterialTheme.typography.titleLarge, color = brand.ink)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.simple_you_will_spend), style = MaterialTheme.typography.labelMedium, color = brand.inkMuted)
+                        Text(formatEur(bestSite.best!!.total!!, lang), style = MaterialTheme.typography.headlineMedium, color = brand.ink(BrandPalette.ohmigo))
+                        Text(stringResource(R.string.simple_from_to, vehicle.startPct, vehicle.targetPct), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.simple_time_stopped), style = MaterialTheme.typography.labelMedium, color = brand.inkMuted)
+                        val minutes = bestSite.minutes()
+                        Text(if (minutes != null) stringResource(R.string.simple_minutes, minutes) else "—", style = MaterialTheme.typography.headlineMedium, color = brand.ink)
+                        bestSite.kwhBilled()?.let { kwh ->
+                            Text("${formatDecimal(kwh.toDoubleOrNull() ?: 0.0, 1, lang)} kWh", style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        }
+                    }
+                }
+                val cheapest = bestSite.best!!
+                val adhoc = bestSite.options.firstOrNull { it.kind == "adhoc" } ?: bestSite.options.firstOrNull { it.kind == "opc_direct" }
+                PayRow(stringResource(R.string.simple_cheapest), cheapest.label ?: cheapest.tariffId ?: "", cheapest.total, highlight = true, lang = lang)
+                if (adhoc != null && adhoc.total != null) {
+                    PayRow(stringResource(R.string.simple_no_account), adhoc.label ?: "", adhoc.total, highlight = false, lang = lang)
+                }
+                Button(onClick = { onOpenStation(bestSite.siteId) }, modifier = Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.simple_open_station), maxLines = 1)
+                }
+                TextButton(onClick = {
+                    state.ask(
+                        "${bestSite.stationName(bestSite.siteId)}: ${bestSite.minutes() ?: "?"} min, ${formatEur(bestSite.best!!.total!!, lang)}. ${bestSite.assumptions.joinToString(" ")}",
+                        PromptMode.Eli5,
+                        "carregar num posto em Portugal",
+                    )
+                }) { Text(stringResource(R.string.simple_explain_ai)) }
+            }
+        }
+
+        if (ranked.size > 1) {
+            SectionHeading(stringResource(R.string.simple_other_options))
+            for (site in ranked.drop(1).take(2)) {
+                BrandCard {
+                    Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(site.stationName(site.siteId), style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                            val d = chargers?.site(site.siteId)?.let { metresBetween(pos, it.at) }
+                            val meta = buildList {
+                                if (d != null) add(if (d < 1000) stringResource(R.string.simple_km_away_m, d.roundToInt()) else stringResource(R.string.simple_km_away, formatDecimal(d / 1000.0, 1, lang)))
+                                site.minutes()?.let { add(stringResource(R.string.simple_minutes, it)) }
+                                site.best?.label?.let { add(it) }
+                            }.joinToString(" · ")
+                            Text(meta, style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        }
+                        Text(formatEur(site.best!!.total!!, lang), style = MaterialTheme.typography.titleMedium, color = brand.ink, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun PayRow(label: String, who: String, total: Double?, highlight: Boolean, lang: String) {
+    val brand = LocalBrandColors.current
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = brand.inkMuted)
+            Text(who, style = MaterialTheme.typography.bodyMedium, color = brand.ink)
+        }
+        if (total != null) {
+            Text(formatEur(total, lang), style = MaterialTheme.typography.titleMedium, color = if (highlight) brand.ink(BrandPalette.ohmigo) else brand.ink, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** A light class for an OMIE price against today's average. Always paired with a word and a symbol. */
+private enum class Light { Cheap, Fair, Pricey }
+
+private fun classify(price: Double, average: Double): Light = when {
+    average <= 0.0 -> Light.Fair
+    price <= average * 0.8 -> Light.Cheap
+    price >= average * 1.2 -> Light.Pricey
+    else -> Light.Fair
+}
+
+/** Modo Simples, tab 2: "É boa hora para carregar?" — the electricity traffic light. */
+@Composable
+fun BoaHoraScreen(state: CarroState, onOpenPrecos: () -> Unit) {
+    val lang = state.lang()
+    val brand = LocalBrandColors.current
+    val omie = state.omie
+    val current = omie.current
+    val average = omie.today ?: omie.hourlyToday.map { it.price }.takeIf { it.isNotEmpty() }?.average()
+    val light = if (current != null && average != null) classify(current, average) else null
+    val title = when (light) {
+        Light.Cheap -> stringResource(R.string.simple_hora_title_cheap)
+        Light.Pricey -> stringResource(R.string.simple_hora_title_pricey)
+        Light.Fair -> stringResource(R.string.simple_hora_title_fair)
+        null -> stringResource(R.string.simple_hora_title_unknown)
+    }
+    val sub = when (light) {
+        Light.Cheap -> stringResource(R.string.simple_hora_sub_cheap)
+        Light.Pricey -> stringResource(R.string.simple_hora_sub_pricey)
+        Light.Fair -> stringResource(R.string.simple_hora_sub_cheap)
+        null -> stringResource(R.string.simple_hora_sub_unknown)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MascotBanner(Mascot.Ceme, stringResource(R.string.semaforo_title), sub)
+        SectionHeading(title)
+
+        if (omie.hourlyToday.isEmpty() || average == null) {
+            BrandCard {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.simple_hora_sub_unknown), color = brand.ink)
+                    OutlinedButton(onClick = onOpenPrecos) { Text(stringResource(R.string.tab_precos)) }
+                }
+            }
+            return@Column
+        }
+
+        val nowHour = java.time.Instant.ofEpochMilli(System.currentTimeMillis()).atZone(java.time.ZoneOffset.UTC).hour
+        BrandCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (block in omie.hourlyToday.sortedBy { it.hour }.chunked(3)) {
+                    val blockAverage = block.map { it.price }.average()
+                    val blockLight = classify(blockAverage, average)
+                    val isNow = block.any { it.hour == nowHour }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        val symbol = when (blockLight) {
+                            Light.Cheap -> "▼"
+                            Light.Fair -> "●"
+                            Light.Pricey -> "▲"
+                        }
+                        val word = stringResource(
+                            when (blockLight) {
+                                Light.Cheap -> R.string.semaforo_green
+                                Light.Fair -> R.string.semaforo_amber
+                                Light.Pricey -> R.string.semaforo_red
+                            }
+                        )
+                        val colour = when (blockLight) {
+                            Light.Cheap -> BrandPalette.ohmigo
+                            Light.Fair -> BrandPalette.oop
+                            Light.Pricey -> BrandPalette.carro
+                        }
+                        Text(symbol, color = brand.ink(colour), fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+                        Column(Modifier.weight(1f)) {
+                            val start = block.first().hour
+                            val end = (block.last().hour + 1).coerceAtMost(24)
+                            val range = if (end == 24) "${stringResource(R.string.semaforo_hour, start)}–24:00" else "${stringResource(R.string.semaforo_hour, start)}–${stringResource(R.string.semaforo_hour, end)}"
+                            Text(range, style = MaterialTheme.typography.titleSmall, color = brand.ink)
+                            Text("$word · ${stringResource(R.string.semaforo_price_mwh, formatMwh(blockAverage, lang))}", style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        }
+                        if (isNow) StatusPill(stringResource(R.string.semaforo_now), colour)
+                    }
+                }
+            }
+        }
+        BrandCard {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.semaforo_legend), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                Text(stringResource(R.string.semaforo_fixed_tariff_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                TextButton(onClick = {
+                    state.ask("Explica-me quando é que a luz está barata para carregar o carro em Portugal e se o meu tarifário fixo muda alguma coisa.", PromptMode.Eli5, "preços da eletricidade em Portugal")
+                }) { Text(stringResource(R.string.ai_cartoes)) }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Modo Simples, tab 3: "Dúvidas do dia a dia" — three one-sentence answers, no acronyms. */
+@Composable
+fun DuvidasScreen(state: CarroState, onOpenGuide: (String) -> Unit) {
+    val brand = LocalBrandColors.current
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        MascotBanner(Mascot.Voltaria, stringResource(R.string.duvidas_title), stringResource(R.string.duvidas_sub))
+        DuvidaCard(
+            verdict = stringResource(R.string.duvida1_verdict),
+            question = stringResource(R.string.duvida1_q),
+            answer = stringResource(R.string.duvida1_a),
+            guideLabel = stringResource(R.string.read_guide),
+            onOpenGuide = { onOpenGuide("carregar-em-casa") },
+            aiLabel = stringResource(R.string.ai_carta),
+            onAsk = { state.ask(stringResource(R.string.duvida1_q), PromptMode.Eli5, "carregar em casa, condomínio") },
+        )
+        DuvidaCard(
+            verdict = stringResource(R.string.duvida2_verdict),
+            question = stringResource(R.string.duvida2_q),
+            answer = stringResource(R.string.duvida2_a),
+            guideLabel = stringResource(R.string.read_guide),
+            onOpenGuide = { onOpenGuide("carregamento-publico") },
+            aiLabel = stringResource(R.string.ai_cartoes),
+            onAsk = { state.ask(stringResource(R.string.duvida2_q), PromptMode.Eli5, "carregar na rua em Portugal") },
+        )
+        DuvidaCard(
+            verdict = stringResource(R.string.duvida3_verdict),
+            question = stringResource(R.string.duvida3_q),
+            answer = stringResource(R.string.duvida3_a),
+            guideLabel = stringResource(R.string.read_guide),
+            onOpenGuide = { onOpenGuide("baterias") },
+            aiLabel = stringResource(R.string.ai_80),
+            onAsk = { state.ask(stringResource(R.string.duvida3_q), PromptMode.Eli5, "bateria do carro elétrico") },
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun DuvidaCard(verdict: String, question: String, answer: String, guideLabel: String, onOpenGuide: () -> Unit, aiLabel: String, onAsk: () -> Unit) {
+    val brand = LocalBrandColors.current
+    BrandCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatusPill(verdict, BrandPalette.voltaria)
+            Text(question, style = MaterialTheme.typography.titleMedium, color = brand.ink)
+            Text(answer, style = MaterialTheme.typography.bodyMedium, color = brand.inkMuted)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onOpenGuide) { Text(guideLabel) }
+            }
+            TextButton(onClick = onAsk) { Text(aiLabel) }
+        }
+    }
+}

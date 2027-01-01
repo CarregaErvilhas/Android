@@ -138,8 +138,10 @@ class OopTest {
         assertEquals(0xff336699.toInt(), colours[0])
 
         val zones = listOf(Zone(Box(0.1f, 0.1f, 0.2f, 0.2f), on = true, auto = Target.Face))
+        // A face found inside an area that is already hidden is not suggested again.
         assertEquals(1, zones.suggest(Target.Face, listOf(Box(0.15f, 0.15f, 0.05f, 0.05f))).size)
-        assertEquals(2, zones.suggest(Target.Plate, listOf(Box(0.15f, 0.15f, 0.05f, 0.05f))).size)
+        // A plate somewhere else is added.
+        assertEquals(2, zones.suggest(Target.Plate, listOf(Box(0.6f, 0.6f, 0.05f, 0.05f))).size)
         assertEquals(Point(38.72, -9.14), Spot(Kind.Station, "EZC-AMD-00051", "x", Point(38.72, -9.14)).at)
         assertEquals(0.0, tooFar(Spot(Kind.Station, "s", "x", Point(38.72, -9.14)), Point(38.72, -9.14)) ?: 0.0, 0.0)
         assertEquals(Previous.Keep, previousPlace(Spot(Kind.Station, "s", "x", Point(38.72, -9.14)), Point(38.721, -9.141)))

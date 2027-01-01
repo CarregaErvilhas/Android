@@ -117,6 +117,8 @@ def check_kotlin():
                 fail(f"{rel}: core/* must be plain Kotlin, found an android.* import")
             if re.search(r"SPDX-License-Identifier:\s*AGPL", source):
                 fail(f"{rel}: AGPL header in the MIT repository")
+        if top == "ui-kit" and pkg.group(1) != "com.ocarroeletrico.uikit":
+            fail(f"{rel}: package {pkg.group(1)} should be com.ocarroeletrico.uikit")
         if top == "apps":
             app = rel.parts[1]
             if app in APPS and pkg.group(1) != APPS[app] and not pkg.group(1).startswith(APPS[app] + "."):
@@ -170,15 +172,18 @@ def check_apps():
             fail(f"{app}: missing res/xml/data_extraction_rules.xml")
         elif "cloud-backup" not in rules.read_text(encoding="utf-8") or "device-transfer" not in rules.read_text(encoding="utf-8"):
             fail(f"{app}: data_extraction_rules.xml must exclude cloud-backup and device-transfer")
-        if f'package="{package}"' not in manifest:
-            fail(f"{app}: namespace/package should be {package}")
+        gradle = (ROOT / "apps" / app / "build.gradle.kts").read_text(encoding="utf-8")
+        if f'namespace = "{package}"' not in gradle:
+            fail(f"{app}: namespace should be {package}")
         if "ACCESS_BACKGROUND_LOCATION" in manifest or "FOREGROUND_SERVICE_LOCATION" in manifest:
             fail(f"{app}: must not request background location or a location foreground service")
-        if app in ("carro", "renovaveis") and "ACCESS_FINE_LOCATION" in manifest:
-            fail(f"{app}: must not request fine location")
+        if app == "carro" and "ACCESS_FINE_LOCATION" not in manifest:
+            fail("carro: foreground location is requested only on demand (coarse and fine)")
         if app == "renovaveis":
-            if "ACCESS_COARSE_LOCATION" in manifest or "ACCESS_LOCATION" in manifest:
+            if "ACCESS_COARSE_LOCATION" in manifest or "ACCESS_FINE_LOCATION" in manifest or "ACCESS_LOCATION" in manifest:
                 fail("renovaveis: must not request any location permission")
+            if "location" in manifest.lower():
+                fail("renovaveis: manifest must not mention location")
             gradle = (ROOT / "apps" / app / "build.gradle.kts").read_text(encoding="utf-8")
             for forbidden in ["litert", ":core:oop", ":core:network", ":ui-kit"]:
                 if forbidden == ":ui-kit":
@@ -221,6 +226,17 @@ def check_ui_kit():
             target = kit / "src" / "main" / "res" / "drawable" / f"mascot_{svg.stem}.xml"
             if not target.is_file():
                 fail(f"ui-kit: missing vector mascot {target.relative_to(ROOT)} for brand/grupo/{svg.name}")
+        # The 9 mascots (pano is the Panoramax logo, not one of ours).
+        mascot_enum = (kit / "src" / "main" / "kotlin" / "com" / "ocarroeletrico" / "uikit" / "Mascots.kt").read_text(encoding="utf-8")
+        for name in ["Carro", "Ohmigo", "Voltaria", "Nap", "Oop", "Renovaveis", "Cabosolto", "Ceme", "Ampere"]:
+            if f"    {name}(" not in mascot_enum:
+                fail(f"ui-kit: Mascot enum is missing {name}")
+        if "Pano(" in mascot_enum:
+            fail("ui-kit: Panoramax logo must not be a group mascot")
+        if "val Small: Dp = 56.dp" not in mascot_enum or "val Large: Dp = 76.dp" not in mascot_enum:
+            fail("ui-kit: mascots must be 56–76 dp")
+        if "requiredSize" not in mascot_enum:
+            fail("ui-kit: mascots must use requiredSize so they never shrink")
 
 
 def check_docs():
