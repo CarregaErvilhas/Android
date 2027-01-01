@@ -28,7 +28,7 @@
 
     <!-- Simple mode: Charge -->
     <string name="simple_carregar_title">Need to charge now?</string>
-    <string name="simple_carregar_sub">The app picks the free station that is fastest and cheapest near you, with the whole bill already worked out.</string>
+    <string name="simple_carregar_sub">The app picks the station near you with the lowest quoted price, with the whole bill already worked out.</string>
     <string name="simple_best_now">Best choice now</string>
     <string name="simple_you_will_spend">You will pay about</string>
     <string name="simple_from_to">from %1$d%% to %2$d%%</string>
@@ -44,12 +44,13 @@
     <string name="simple_km_away_m">%1$d m away</string>
 
     <!-- Simple mode: Good time? -->
-    <string name="simple_hora_title_cheap">Yes, this afternoon electricity is cheap</string>
+    <string name="simple_hora_title_cheap">Yes, electricity is cheap right now</string>
     <string name="simple_hora_title_pricey">Electricity is expensive right now</string>
     <string name="simple_hora_title_fair">Electricity is at a fair price</string>
+    <string name="simple_hora_sub_fair">The current market price is close to today's average. Neither especially cheap nor expensive.</string>
     <string name="simple_hora_title_unknown">No price for today yet</string>
-    <string name="simple_hora_sub_cheap">There is plenty of sun on the grid. If your tariff follows the market, use it until 16:00.</string>
-    <string name="simple_hora_sub_pricey">Everyone is cooking dinner. If you can wait, charge later or overnight.</string>
+    <string name="simple_hora_sub_cheap">The current market price is well below today's average. If your tariff follows the market, this is a good time to charge.</string>
+    <string name="simple_hora_sub_pricey">The current market price is well above today's average. If you can wait, charge when it drops.</string>
     <string name="simple_hora_sub_unknown">The OMIE market prices for today are not available right now. Try again later.</string>
     <string name="semaforo_title">Electricity traffic light</string>
     <string name="semaforo_green">Very cheap</string>
@@ -120,7 +121,7 @@
     <string name="omie_kpi_futures">Futures M+1</string>
     <string name="omie_per_mwh">per MWh</string>
     <string name="omie_omip">OMIP close</string>
-    <string name="omie_chart_title">OMIE prices, quarter by quarter</string>
+    <string name="omie_chart_title">OMIE prices, hour by hour</string>
     <string name="omie_chart_today">Today</string>
     <string name="omie_chart_tomorrow">Tomorrow</string>
     <string name="omie_no_data">No OMIE data right now.</string>
@@ -139,6 +140,7 @@
     <string name="wallet_add">Add</string>
     <string name="wallet_remove">Remove</string>
     <string name="wallet_mine">Mine</string>
+    <string name="wallet_save_failed">Could not save the wallet on this phone. The change stays only until the app closes.</string>
     <string name="wallet_note">Only the CEME tariff ids you mark as yours are sent to ohmigo. Everything stays encrypted on the phone.</string>
     <string name="wallet_simulate_ai">Ask AI: compare my fixed tariff with an indexed one</string>
     <string name="wallet_kind_ceme">CEME card</string>
@@ -194,13 +196,15 @@
     <string name="comunidade_account_note">Sign-in with OpenStreetMap happens in the browser. This app never sees a password.</string>
     <string name="comunidade_account_scope">Only sending photos and comments needs an account.</string>
     <string name="comunidade_photo_title">Photo and notes · olh\'o\'posto</string>
-    <string name="comunidade_photo_desc">No access to your whole gallery (Android\'s own photo picker). Faces and number plates are blurred offline on the phone with LiteRT.</string>
+    <string name="comunidade_photo_desc">Uses Android\'s own photo picker, so the app never sees your whole gallery. Only JPEG photos are cleaned here; faces and number plates are blurred on the olh\'o\'posto upload page.</string>
     <string name="comunidade_photo_privacy">EXIF and the Ultra HDR brightness map are stripped before sending.</string>
     <string name="comunidade_photo_choose">Choose a photo and review the blur</string>
     <string name="comunidade_photo_clean">Photo clean: no EXIF, no Ultra HDR, nothing after the end of the image.</string>
     <string name="comunidade_photo_dirty">This photo still carries metadata and must be cleaned before sending.</string>
     <string name="comunidade_photo_clean_btn">Clean the photo</string>
-    <string name="comunidade_photo_ready">Ready to send after review</string>
+    <string name="comunidade_photo_ready">Photo clean and ready to upload on olh\'o\'posto.</string>
+    <string name="comunidade_photo_continue">Continue on olh\'o\'posto</string>
+    <string name="comunidade_photo_not_jpeg">Only JPEG photos can be cleaned here. Choose a JPEG, or upload another format directly on olh\'o\'posto.</string>
     <string name="comunidade_photo_unreadable">Could not read this photo.</string>
 
     <!-- Garage -->
@@ -228,6 +232,9 @@
     <string name="garagem_year_range">%1$d–%2$d</string>
     <string name="garagem_year_open">%1$d–</string>
     <string name="garagem_specs">%1$s kWh · %2$s kW DC · %3$s km WLTP</string>
+    <string name="garagem_limit">The garage already has 20 vehicles, the maximum.</string>
+    <string name="garagem_save_failed">Could not save the garage on this phone. The change stays only until the app closes.</string>
+    <string name="garagem_invalid">Check the numbers: battery 0.1–250 kWh, AC 1–43 kW, DC 1–500 kW, volts 200–1000, and target above start.</string>
 
     <!-- About / The group -->
     <string name="sobre_title">About / The group</string>
@@ -239,7 +246,7 @@
     <string name="sobre_p4">No Google Play Services and no device identifiers.</string>
     <string name="sobre_p5">Cache expires: live status 15 min, visited stations 24 h, drafts 48 h. Position lives only in memory.</string>
     <string name="sobre_licence_title">Community licence</string>
-    <string name="sobre_licence_notice">A community tool, free for drivers. Commercial or heavy use needs a licence, which helps keep the sites running.</string>
+    <string name="sobre_licence_notice">The app\'s code is MIT-licensed. The group\'s hosted websites and data services are free for drivers; commercial or heavy use of those services needs a licence, which helps keep them online.</string>
     <string name="sobre_licence_cta">See licensing</string>
     <string name="sobre_group_title">The group</string>
     <string name="sobre_mascot_note">The mascots are brands of the group and stay outside the MIT licence. The code is open source.</string>
@@ -252,6 +259,7 @@
     <string name="update_available">A new version %1$s is available</string>
     <string name="update_later">Not now</string>
     <string name="update_install">Install</string>
+    <string name="update_failed">The update could not be installed. Check the connection and try again.</string>
 
     <!-- Generic -->
     <string name="error_generic">Something went wrong. Try again.</string>

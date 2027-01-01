@@ -31,10 +31,22 @@ class UpdateSchedule(
         return nowMs - lastCheckedAtMs >= intervalMs(nowMs)
     }
 
-    /** When the next check becomes due, given the last one. */
+    /**
+     * When the next check becomes due, given the last one: the earliest future timestamp at which
+     * [isDue] is true. The interval can grow while we wait (at 48 h and at day 5 after install),
+     * so a timestamp that was due under the shorter interval may not be due any more.
+     */
     fun nextCheckAt(lastCheckedAtMs: Long?, nowMs: Long = clock()): Long {
         if (isDue(lastCheckedAtMs, nowMs)) return nowMs
-        return lastCheckedAtMs!! + intervalMs(nowMs)
+        val last = lastCheckedAtMs!!
+        var candidate = last + intervalMs(nowMs)
+        repeat(4) {
+            if (isDue(last, candidate)) return candidate
+            val next = last + intervalMs(candidate)
+            if (next <= candidate) return candidate
+            candidate = next
+        }
+        return candidate
     }
 
     companion object {

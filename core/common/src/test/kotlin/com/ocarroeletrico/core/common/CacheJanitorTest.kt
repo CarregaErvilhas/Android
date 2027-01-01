@@ -59,13 +59,27 @@ class CacheJanitorTest {
     }
 
     @Test
-    fun tileBlocksArePurgedAfter14Days() {
+    fun tileBlocksArePurgedAfter14DaysWithoutUse() {
         cache.put(CacheKind.Tile, "tile:11:1000:700", byteArrayOf(9))
         advance(13 * 24 * 3_600_000L)
+        // A read counts as a use: the 14-day inactivity clock starts again.
         assertNotNull(cache.get(CacheKind.Tile, "tile:11:1000:700"))
         advance(2 * 24 * 3_600_000L)
+        assertNotNull(cache.get(CacheKind.Tile, "tile:11:1000:700"))
+        // 14 days without any use: gone at the next sweep.
+        advance(CachePolicy.TILE_MS + 1_000)
         cache.sweep()
         assertEquals(0, cache.count(CacheKind.Tile))
+    }
+
+    @Test
+    fun liveStatusExpiryDoesNotSlideWithReads() {
+        cache.put(CacheKind.Live, "status:PT", byteArrayOf(1))
+        advance(14 * 60_000L)
+        assertNotNull(cache.get(CacheKind.Live, "status:PT"))
+        // Read again at 14 min, still gone at 16 min: the TTL is fixed at write time.
+        advance(2 * 60_000L)
+        assertNull(cache.get(CacheKind.Live, "status:PT"))
     }
 
     @Test
@@ -81,7 +95,7 @@ class CacheJanitorTest {
 
     @Test
     fun positionIsNeverWrittenToDisk() {
-        for (key in listOf("gps:38.757,-9.175", "lat:38.757", "lon", "position", "38.757, -9.175", "coords/38.757/-9.175")) {
+        for (key in listOf("gps:38.757,-9.175", "lat:38.757", "lon", "position", "38.757, -9.175", "coords/38.757/-9.175", "38.75,-9.17", "38,-9", "38.7, -9.1")) {
             try {
                 cache.put(CacheKind.Live, key, byteArrayOf(1))
                 fail("position key accepted: $key")
@@ -103,6 +117,12 @@ class CacheJanitorTest {
         cache.put(CacheKind.Quote, "quote:a", byteArrayOf(2))
         cache.put(CacheKind.Tile, "tile:1", byteArrayOf(3))
         advance(3 * 24 * 3_600_000L)
+        cache.sweep()
+        // Live and quote are gone; the tile still has 11 of its 14 days left.
+        assertEquals(0, root.resolve(CacheKind.Live.folder).listFiles()!!.size)
+        assertEquals(0, root.resolve(CacheKind.Quote.folder).listFiles()!!.size)
+        assertEquals(1, cache.count(CacheKind.Tile))
+        advance(CachePolicy.TILE_MS)
         cache.sweep()
         for (kind in CacheKind.values()) assertEquals(0, root.resolve(kind.folder).listFiles()!!.size)
     }

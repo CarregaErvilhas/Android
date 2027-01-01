@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +21,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -58,9 +63,20 @@ class MainActivity : ComponentActivity() {
 fun CabosoltoRoot() {
     val context = LocalContext.current
     val brand = LocalBrandColors.current
+    var failedUrl by remember { mutableStateOf<String?>(null) }
+    // Open a URL; when no browser can take it, copy the address and say so.
+    fun open(url: String) {
+        if (AgentIntents.openWeb(context, url)) {
+            failedUrl = null
+        } else {
+            AgentIntents.copy(context, url)
+            failedUrl = url
+        }
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -92,13 +108,14 @@ fun CabosoltoRoot() {
                 Text(stringResource(R.string.migration_companion_title), style = MaterialTheme.typography.titleMedium, color = brand.ink)
                 Text(stringResource(R.string.migration_companion_body), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { AgentIntents.openWeb(context, "https://ocarroeletrico.com/") }, modifier = Modifier.weight(1f)) {
+                    Button(onClick = { open("https://ocarroeletrico.com/") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.open_ocarroeletrico), maxLines = 2)
                     }
-                    OutlinedButton(onClick = { AgentIntents.openWeb(context, "https://cabosolto.ocarroeletrico.com/") }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { open("https://cabosolto.ocarroeletrico.com/") }, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.open_site), maxLines = 2)
                     }
                 }
+                failedUrl?.let { Text(stringResource(R.string.open_failed, it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
     }

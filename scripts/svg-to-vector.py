@@ -146,8 +146,13 @@ def gradient_xml(grad, bbox):
         f'android:endX="{fmt(x1)}" android:endY="{fmt(y1)}" android:startColor="{start}" android:endColor="{end}"'
     )
     if len(stops) > 2:
-        items = "".join(f'<item android:offset="{fmt(o)}" android:color="{colour(c, a)}"/>' for o, c, a in stops[1:-1])
-        return f"<gradient {attrs}>{items}</gradient>"
+        # With child <item>s Android ignores startColor/endColor: every stop, ends included, must be an item.
+        items = "".join(f'<item android:offset="{fmt(o)}" android:color="{colour(c, a)}"/>' for o, c, a in stops)
+        base = (
+            f'android:type="linear" android:startX="{fmt(x0)}" android:startY="{fmt(y0)}" '
+            f'android:endX="{fmt(x1)}" android:endY="{fmt(y1)}"'
+        )
+        return f"<gradient {base}>{items}</gradient>"
     return f"<gradient {attrs}/>"
 
 
@@ -166,8 +171,9 @@ def convert_element(el, grads, indent="    "):
                 attrs.append(f'android:pivotY="{fmt(float(m.group(3)))}"')
         m = re.search(r"translate\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)", transform)
         if m:
-            attrs.append(f'android:translationX="{fmt(float(m.group(1)))}"')
-            attrs.append(f'android:translationY="{fmt(float(m.group(2) or 0))}"')
+            # VectorDrawable groups use translateX/translateY (not the View property translationX/Y).
+            attrs.append(f'android:translateX="{fmt(float(m.group(1)))}"')
+            attrs.append(f'android:translateY="{fmt(float(m.group(2) or 0))}"')
         m = re.search(r"scale\(\s*(-?[\d.]+)(?:[\s,]+(-?[\d.]+))?\s*\)", transform)
         if m:
             attrs.append(f'android:scaleX="{fmt(float(m.group(1)))}"')

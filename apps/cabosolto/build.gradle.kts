@@ -5,7 +5,9 @@ plugins {
 
 // Same application id and signing key as the current Cabo Solto app: updates install over it.
 // The one number to change for a release. The tag is cabosolto-v<this>.
-val appVersion = "0.10.0"
+// Kept below the released 0.9.0 on purpose: this skeleton has no trip service yet and must not
+// install over the existing app. Raise it only in the PR that ports the trip radar (MIGRATION.md).
+val appVersion = "0.0.1"
 
 android {
     namespace = "com.ocarroeletrico.cabosolto"

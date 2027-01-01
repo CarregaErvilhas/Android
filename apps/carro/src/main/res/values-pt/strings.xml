@@ -28,7 +28,7 @@
 
     <!-- Modo Simples: Carregar -->
     <string name="simple_carregar_title">Precisas de carregar agora?</string>
-    <string name="simple_carregar_sub">Escolhi o posto livre mais rápido e mais barato perto de ti, já com a conta toda feita.</string>
+    <string name="simple_carregar_sub">Escolhi o posto perto de ti com o preço mais baixo, já com a conta toda feita.</string>
     <string name="simple_best_now">Melhor escolha agora</string>
     <string name="simple_you_will_spend">Vais gastar cerca de</string>
     <string name="simple_from_to">dos %1$d%% aos %2$d%%</string>
@@ -44,12 +44,13 @@
     <string name="simple_km_away_m">A %1$d m</string>
 
     <!-- Modo Simples: Boa Hora? -->
-    <string name="simple_hora_title_cheap">Sim, esta tarde a luz está barata</string>
+    <string name="simple_hora_title_cheap">Sim, a luz está barata neste momento</string>
     <string name="simple_hora_title_pricey">A luz está cara neste momento</string>
     <string name="simple_hora_title_fair">A luz está a um preço razoável</string>
+    <string name="simple_hora_sub_fair">O preço de mercado atual está perto da média de hoje. Nem especialmente barata nem cara.</string>
     <string name="simple_hora_title_unknown">Ainda não há preço para hoje</string>
-    <string name="simple_hora_sub_cheap">Há muito sol na rede. Se o teu tarifário acompanha o mercado, aproveita até às 16h.</string>
-    <string name="simple_hora_sub_pricey">Toda a gente está a fazer o jantar. Se puderes, carrega mais tarde ou de madrugada.</string>
+    <string name="simple_hora_sub_cheap">O preço de mercado atual está bem abaixo da média de hoje. Se o teu tarifário acompanha o mercado, é uma boa altura para carregar.</string>
+    <string name="simple_hora_sub_pricey">O preço de mercado atual está bem acima da média de hoje. Se puderes, carrega quando baixar.</string>
     <string name="simple_hora_sub_unknown">Os preços do mercado OMIE para hoje não estão disponíveis agora. Tenta mais tarde.</string>
     <string name="semaforo_title">Semáforo da luz</string>
     <string name="semaforo_green">Muito barata</string>
@@ -120,7 +121,7 @@
     <string name="omie_kpi_futures">Futuros M+1</string>
     <string name="omie_per_mwh">por MWh</string>
     <string name="omie_omip">Fecho OMIP</string>
-    <string name="omie_chart_title">Preços OMIE quarto a quarto</string>
+    <string name="omie_chart_title">Preços OMIE, hora a hora</string>
     <string name="omie_chart_today">Hoje</string>
     <string name="omie_chart_tomorrow">Amanhã</string>
     <string name="omie_no_data">Sem dados OMIE neste momento.</string>
@@ -139,6 +140,7 @@
     <string name="wallet_add">Juntar</string>
     <string name="wallet_remove">Remover</string>
     <string name="wallet_mine">Meu</string>
+    <string name="wallet_save_failed">Não foi possível guardar a carteira neste telemóvel. A alteração fica só até a app fechar.</string>
     <string name="wallet_note">Só os ids dos tarifários CEME que marcas como teus são enviados ao ohmigo. Tudo fica cifrado no telemóvel.</string>
     <string name="wallet_simulate_ai">Perguntar à IA: comparar o meu perfil fixo vs indexado</string>
     <string name="wallet_kind_ceme">Cartão CEME</string>
@@ -194,13 +196,15 @@
     <string name="comunidade_account_note">A entrada com OpenStreetMap acontece no navegador. Esta app nunca vê a palavra-passe.</string>
     <string name="comunidade_account_scope">Só enviar fotos e comentários precisa de conta.</string>
     <string name="comunidade_photo_title">Foto e notas · olh\'o\'posto</string>
-    <string name="comunidade_photo_desc">Sem acesso à tua galeria inteira (seletor nativo do Android). Caras e matrículas são desfocadas offline no telemóvel com LiteRT.</string>
+    <string name="comunidade_photo_desc">Usa o seletor nativo do Android, por isso a app nunca vê a tua galeria inteira. Só fotos JPEG são limpas aqui; as caras e matrículas são desfocadas na página de envio do olh\'o\'posto.</string>
     <string name="comunidade_photo_privacy">EXIF e o mapa de brilho Ultra HDR são limpos antes do envio.</string>
     <string name="comunidade_photo_choose">Escolher foto e rever a desfocagem</string>
     <string name="comunidade_photo_clean">Foto limpa: sem EXIF, sem Ultra HDR, nada depois do fim da imagem.</string>
     <string name="comunidade_photo_dirty">Esta foto ainda traz metadados e tem de ser limpa antes do envio.</string>
     <string name="comunidade_photo_clean_btn">Limpar a foto</string>
-    <string name="comunidade_photo_ready">Pronta a enviar depois de rever</string>
+    <string name="comunidade_photo_ready">Foto limpa e pronta a enviar no olh\'o\'posto.</string>
+    <string name="comunidade_photo_continue">Continuar no olh\'o\'posto</string>
+    <string name="comunidade_photo_not_jpeg">Só fotos JPEG podem ser limpas aqui. Escolhe um JPEG, ou envia outro formato diretamente no olh\'o\'posto.</string>
     <string name="comunidade_photo_unreadable">Não foi possível ler esta foto.</string>
 
     <!-- Garagem -->
@@ -228,6 +232,9 @@
     <string name="garagem_year_range">%1$d–%2$d</string>
     <string name="garagem_year_open">%1$d–</string>
     <string name="garagem_specs">%1$s kWh · %2$s kW DC · %3$s km WLTP</string>
+    <string name="garagem_limit">A garagem já tem 20 veículos, o máximo.</string>
+    <string name="garagem_save_failed">Não foi possível guardar a garagem neste telemóvel. A alteração fica só até a app fechar.</string>
+    <string name="garagem_invalid">Confirma os números: bateria 0,1–250 kWh, AC 1–43 kW, DC 1–500 kW, volts 200–1000, e objetivo acima do início.</string>
 
     <!-- Sobre / O grupo -->
     <string name="sobre_title">Sobre / O grupo</string>
@@ -239,7 +246,7 @@
     <string name="sobre_p4">Sem Google Play Services e sem identificadores do dispositivo.</string>
     <string name="sobre_p5">A cache expira: estado ao vivo 15 min, postos visitados 24 h, rascunhos 48 h. A posição vive só na memória.</string>
     <string name="sobre_licence_title">Licença comunitária</string>
-    <string name="sobre_licence_notice">Ferramenta comunitária, gratuita para quem conduz. O uso comercial ou intensivo precisa de licença, que ajuda a manter os sites no ar.</string>
+    <string name="sobre_licence_notice">O código da app está sob licença MIT. Os sites e serviços de dados do grupo são gratuitos para quem conduz; o uso comercial ou intensivo desses serviços precisa de licença, que ajuda a mantê-los no ar.</string>
     <string name="sobre_licence_cta">Ver licenciamento</string>
     <string name="sobre_group_title">O grupo</string>
     <string name="sobre_mascot_note">As mascotes são marcas do grupo e ficam fora da licença MIT. O código é aberto.</string>
@@ -252,6 +259,7 @@
     <string name="update_available">Há uma versão nova %1$s</string>
     <string name="update_later">Agora não</string>
     <string name="update_install">Instalar</string>
+    <string name="update_failed">Não foi possível instalar a atualização. Verifica a ligação e tenta de novo.</string>
 
     <!-- Gerais -->
     <string name="error_generic">Algo correu mal. Tenta de novo.</string>

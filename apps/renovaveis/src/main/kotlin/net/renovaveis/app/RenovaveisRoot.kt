@@ -1,8 +1,10 @@
 package net.renovaveis.app
 
+import android.app.Activity
 import android.app.Application
 import android.app.LocaleManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Build
 import android.os.LocaleList
 import androidx.compose.foundation.background
@@ -38,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -79,43 +82,53 @@ class RenovaveisGraph(app: Application) {
     val cache = CacheJanitor(File(app.cacheDir, "janitor"))
     val transport = JvmHttpTransport("Renovaveis-Android/${BuildConfig.VERSION_NAME}")
     val etagClient = EtagClient(transport)
+    /** The app identity in its Voltaria bundle; a bundle for another app is refused. */
+    val appId: String = "renovaveis"
     private val seed: ByteArray by lazy { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
-    val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed) }
-    val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient) }
+    val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed, expectedApp = appId) }
+    val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient, appId) }
 
     fun loadBundle(): VoltariaBundle = store.load()
     fun refresh(): RefreshResult = updater.refreshIfDue()
 }
 
-class RenovaveisState(val graph: RenovaveisGraph) {
+class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) {
     var theme by mutableStateOf(graph.prefs.getString("theme", null)?.let { runCatching { ThemeChoice.valueOf(it) }.getOrNull() } ?: ThemeChoice.System)
     var highContrast by mutableStateOf(graph.prefs.getBoolean("highContrast", false))
-    var language by mutableStateOf(graph.prefs.getString("language", null))
     var bundle by mutableStateOf(graph.loadBundle())
     var aiQuestion by mutableStateOf("")
     var aiMode by mutableStateOf(PromptMode.Eli5)
     var aiOpen by mutableStateOf(false)
 
+    /** From Android 13 the system's per-app language is authoritative (it can be changed in Android settings). */
+    fun languageTag(): String? {
+        if (Build.VERSION.SDK_INT >= 33) {
+            val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+            if (locales != null && !locales.isEmpty) return locales[0].toLanguageTag()
+        }
+        return graph.prefs.getString("language", null)
+    }
+
     fun lang(): String {
-        val l = language ?: java.util.Locale.getDefault().language
+        val l = languageTag() ?: java.util.Locale.getDefault().language
         return if (l.lowercase().startsWith("pt")) "pt" else "en"
     }
 
     fun bcp47(): String = if (lang() == "pt") "pt-PT" else "en-GB"
     fun prompt(): String = AgentPrompts.prompt(aiMode, aiQuestion.ifBlank { "Energia em casa em Portugal" }, bcp47(), null)
 
-    fun setTheme(value: ThemeChoice) {
+    // Names differ from the property setters (setTheme/setHighContrast), which would clash on the JVM.
+    fun updateTheme(value: ThemeChoice) {
         theme = value
         graph.prefs.edit().putString("theme", value.name).apply()
     }
 
-    fun setHighContrast(value: Boolean) {
+    fun updateHighContrast(value: Boolean) {
         highContrast = value
         graph.prefs.edit().putBoolean("highContrast", value).apply()
     }
 
-    fun setLanguage(context: Context, tag: String) {
-        language = tag
+    fun updateLanguage(context: Context, tag: String) {
         graph.prefs.edit().putString("language", tag).apply()
         if (Build.VERSION.SDK_INT >= 33) {
             context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
@@ -123,19 +136,28 @@ class RenovaveisState(val graph: RenovaveisGraph) {
     }
 }
 
+private fun findActivity(context: Context): Activity? {
+    var current: Context? = context
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RenovaveisRoot(graph: RenovaveisGraph) {
-    val state = remember { RenovaveisState(graph) }
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val state = remember { RenovaveisState(graph, context.applicationContext) }
     val lang = state.lang()
 
     BrandTheme(theme = state.theme, highContrast = state.highContrast) {
         val brand = LocalBrandColors.current
-        var tab by remember { mutableStateOf("guias") }
+        // Saveable: rotating the phone keeps the tab and the guide being read.
+        var tab by rememberSaveable { mutableStateOf("guias") }
         var sheet by remember { mutableStateOf<String?>(null) }
-        var openGuide by remember { mutableStateOf<String?>(null) }
+        var openGuide by rememberSaveable { mutableStateOf<String?>(null) }
 
         LaunchedEffect(Unit) {
             withContext(Dispatchers.IO) {
@@ -221,14 +243,14 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
                         themes.forEachIndexed { index, (value, label) ->
                             SegmentedButton(
                                 selected = state.theme == value,
-                                onClick = { state.setTheme(value) },
+                                onClick = { state.updateTheme(value) },
                                 shape = SegmentedButtonDefaults.itemShape(index = index, count = themes.size),
                             ) { Text(stringResource(label), maxLines = 1) }
                         }
                     }
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.high_contrast), style = MaterialTheme.typography.titleMedium, color = brand.ink, modifier = Modifier.weight(1f))
-                        Switch(checked = state.highContrast, onCheckedChange = { state.setHighContrast(it) })
+                        Switch(checked = state.highContrast, onCheckedChange = { state.updateHighContrast(it) })
                     }
                     Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium, color = brand.ink)
                     SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
@@ -236,7 +258,12 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
                         languages.forEachIndexed { index, (tag, label) ->
                             SegmentedButton(
                                 selected = state.bcp47() == tag,
-                                onClick = { state.setLanguage(context, tag); sheet = null },
+                                onClick = {
+                                    state.updateLanguage(context, tag)
+                                    sheet = null
+                                    // Before Android 13 the resources only change on recreation.
+                                    if (Build.VERSION.SDK_INT < 33) findActivity(context)?.recreate()
+                                },
                                 shape = SegmentedButtonDefaults.itemShape(index = index, count = languages.size),
                             ) { Text(label, maxLines = 1) }
                         }

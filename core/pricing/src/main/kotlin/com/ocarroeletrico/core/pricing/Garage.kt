@@ -65,18 +65,26 @@ data class Vehicle(
     val custom: Boolean get() = catalogue == null
     val displayName: String get() = nickname?.takeIf { it.isNotBlank() } ?: catalogue?.let { "${it.brand} ${it.model}" } ?: "Carro"
 
-    /** The only shape that leaves the phone. */
-    fun quoteCar(): QuoteCar = QuoteCar(
-        batteryKwh = batteryKwh,
-        volts = volts,
-        startPct = startPct,
-        targetPct = targetPct,
-        acKw = acKw,
-        dcKw = dcKw,
-        dc10to80Minutes = dc10to80Minutes,
-        curve = curve.filter { it.soc in 0.0..100.0 && it.kw > 0.0 }.sortedBy { it.soc },
-        connectors = connectors.filter { it in VehicleVersion.QUOTE_CONNECTORS }.distinct(),
-    )
+    /**
+     * The only shape that leaves the phone. Values are clamped to what the API accepts, so a
+     * catalogue oddity or an old stored entry can never make [QuoteCar]'s checks throw in the UI.
+     */
+    fun quoteCar(): QuoteCar {
+        val start = startPct.coerceIn(0, 99)
+        val target = targetPct.coerceIn(start + 1, 100)
+        val battery = batteryKwh.takeIf { it.isFinite() && it > 0.0 }?.coerceAtMost(250.0) ?: 1.0
+        return QuoteCar(
+            batteryKwh = battery,
+            volts = volts?.takeIf { it in 200..1000 },
+            startPct = start,
+            targetPct = target,
+            acKw = acKw?.takeIf { it.isFinite() && it in 1.0..43.0 },
+            dcKw = dcKw?.takeIf { it.isFinite() && it in 1.0..500.0 },
+            dc10to80Minutes = dc10to80Minutes?.takeIf { it.isFinite() && it > 0.0 && it <= 300.0 },
+            curve = curve.filter { it.soc in 0.0..100.0 && it.kw > 0.0 && it.kw <= 500.0 }.sortedBy { it.soc },
+            connectors = connectors.filter { it in VehicleVersion.QUOTE_CONNECTORS }.distinct(),
+        )
+    }
 }
 
 /**
@@ -162,7 +170,7 @@ class Garage(vehicles: List<Vehicle> = emptyList(), selectedId: String? = null) 
                 id = catalogueId(ref),
                 nickname = nickname,
                 batteryKwh = battery,
-                volts = version.nominalVolts,
+                volts = version.nominalVolts?.takeIf { it in 200..1000 },
                 acKw = version.acKw?.takeIf { it in 1.0..43.0 },
                 dcKw = version.dcKw?.takeIf { it in 1.0..500.0 },
                 dc10to80Minutes = version.dc10to80Minutes?.takeIf { it > 0.0 && it <= 300.0 },

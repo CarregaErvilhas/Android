@@ -12,4 +12,5 @@
     <string name="privacy_line">For alerts, the maps and the trip, the position never leaves the phone.</string>
     <string name="open_site">Open cabosolto.ocarroeletrico.com</string>
     <string name="open_ocarroeletrico">Open ocarroeletrico.com</string>
+    <string name="open_failed">No browser could open the address. It was copied to the clipboard: %1$s</string>
 </resources>

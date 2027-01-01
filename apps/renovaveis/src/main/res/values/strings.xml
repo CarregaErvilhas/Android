@@ -40,7 +40,7 @@
     <string name="about_p1">No location permission, no LiteRT, no Google Play Services and no tracking.</string>
     <string name="about_p2">The guides live inside the APK and are updated at most once a week with an ETag request. Nothing about you leaves the phone.</string>
     <string name="about_licence_title">Community licence</string>
-    <string name="about_licence_notice">A community tool, free for drivers. Commercial or heavy use needs a licence, which helps keep the sites running.</string>
+    <string name="about_licence_notice">The app\'s code is MIT-licensed. The group\'s hosted websites and data services are free for drivers; commercial or heavy use of those services needs a licence, which helps keep them online.</string>
     <string name="about_licence_cta">See licensing</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_mascot">The mascots are brands of the group and stay outside the MIT licence. The code is open source.</string>

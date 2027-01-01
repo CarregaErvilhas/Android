@@ -4,10 +4,16 @@ import android.content.Context
 import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyInfo
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.KeyStore
 import java.security.MessageDigest
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -31,18 +37,21 @@ class KeystoreVault(
     private val dir = File(context.filesDir, "vault")
     private val lock = Any()
 
-    /** "strongbox" on phones with a dedicated chip, "tee" otherwise (or when StrongBox failed). */
+    /**
+     * "strongbox" on phones with a dedicated chip, "tee" for a hardware-backed key in the TEE,
+     * "software" when the key is not hardware-backed, "unknown" when it cannot be verified.
+     */
     val securityLevel: String
         get() = runCatching {
             val key = key()
+            val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE).getKeySpec(key, KeyInfo::class.java) as KeyInfo
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                val info = SecretKeyFactory.getInstance(key.algorithm, ANDROID_KEYSTORE).getKeySpec(key, KeyInfo::class.java) as KeyInfo
                 when (info.securityLevel) {
                     KeyProperties.SECURITY_LEVEL_STRONGBOX -> "strongbox"
                     KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT -> "tee"
                     else -> "software"
                 }
-            } else "tee"
+            } else if (info.isInsideSecureHardware) "tee" else "software"
         }.getOrDefault("unknown")
 
     private fun key(): SecretKey {
@@ -82,7 +91,8 @@ class KeystoreVault(
     }
 
     internal fun open(sealed: ByteArray): ByteArray {
-        require(sealed.size > 1 + IV_BYTES + TAG_BYTES) { "sealed value too short" }
+        // The sealed form of an empty string is exactly version + IV + tag (29 bytes).
+        require(sealed.size >= 1 + IV_BYTES + TAG_BYTES) { "sealed value too short" }
         require(sealed[0] == FORMAT_VERSION) { "unknown vault format" }
         val iv = sealed.copyOfRange(1, 1 + IV_BYTES)
         val ciphertext = sealed.copyOfRange(1 + IV_BYTES, sealed.size)
@@ -91,25 +101,48 @@ class KeystoreVault(
         return cipher.doFinal(ciphertext)
     }
 
-    /** Encrypts [value] under [name], replacing any previous one atomically. */
+    /**
+     * Encrypts [value] under [name], replacing any previous one atomically. If the replacement
+     * fails, the previous entry stays and an [IOException] is thrown for the caller to report.
+     */
     fun put(name: String, value: String) {
         synchronized(lock) {
             dir.mkdirs()
             val file = fileFor(name)
             val tmp = File(dir, file.name + ".tmp")
             tmp.writeBytes(seal(value.toByteArray(Charsets.UTF_8)))
-            if (!tmp.renameTo(file)) {
-                file.delete()
-                if (!tmp.renameTo(file)) throw java.io.IOException("could not save vault entry")
+            try {
+                try {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                }
+            } catch (e: IOException) {
+                tmp.delete()
+                throw e
             }
         }
     }
 
-    /** The stored value, or null when missing or unreadable (a key that was invalidated clears it). */
+    /**
+     * The stored value, or null when missing or unreadable. The file is deleted only when it is
+     * confirmed undecryptable (key invalidated, authentication tag mismatch); a transient I/O or
+     * Keystore failure keeps it for a later try.
+     */
     fun get(name: String): String? = synchronized(lock) {
         val file = fileFor(name)
         if (!file.isFile) return null
-        runCatching { String(open(file.readBytes()), Charsets.UTF_8) }.onFailure { file.delete() }.getOrNull()
+        try {
+            String(open(file.readBytes()), Charsets.UTF_8)
+        } catch (_: KeyPermanentlyInvalidatedException) {
+            file.delete()
+            null
+        } catch (_: AEADBadTagException) {
+            file.delete()
+            null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun delete(name: String) {

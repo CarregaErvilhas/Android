@@ -1,6 +1,8 @@
 package com.ocarroeletrico.core.common
 
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 
 /**
@@ -22,17 +24,25 @@ object CachePolicy {
     const val DRAFT_MS = 48 * 3_600_000L
 }
 
-enum class CacheKind(val folder: String, val ttlMs: Long, val maxEntries: Int?) {
+/**
+ * [expiryFromAccess]: the TTL counts from the last read (tiles: blocks not used for 14 days are
+ * purged). Otherwise the expiry is fixed when the entry is written: reading a live status after
+ * 14 minutes does not extend its 15 minutes, and a draft is gone 48 hours after it was written.
+ */
+enum class CacheKind(val folder: String, val ttlMs: Long, val maxEntries: Int?, val expiryFromAccess: Boolean = false) {
     Live("live", CachePolicy.LIVE_MS, null),
     Quote("quotes", CachePolicy.QUOTE_MS, null),
     Visited("visited", CachePolicy.VISITED_MS, CachePolicy.VISITED_MAX),
-    Tile("tiles", CachePolicy.TILE_MS, null),
+    Tile("tiles", CachePolicy.TILE_MS, null, expiryFromAccess = true),
     Draft("drafts", CachePolicy.DRAFT_MS, null),
 }
 
 /**
  * Disk cache with expiry. Keys are hashed before they become file names, so a key can never
  * escape the cache folder and the folder itself does not spell out what was looked at.
+ *
+ * Each file starts with its fixed expiry time (epoch ms) followed by the payload; the file's own
+ * modification time is only the last use, for the LRU limit of visited stations.
  *
  * Position is never cached here: [put] refuses keys that look like coordinates. GPS stays in RAM.
  */
@@ -51,29 +61,38 @@ class CacheJanitor(
     fun put(kind: CacheKind, key: String, bytes: ByteArray) {
         require(key.isNotBlank()) { "empty cache key" }
         require(!looksLikePosition(key)) { "position must never be written to disk" }
-        val file = fileFor(kind, key)
-        val tmp = File(file.parentFile, file.name + ".tmp")
-        tmp.writeBytes(bytes)
         val now = clock()
-        if (!tmp.renameTo(file)) {
-            file.delete()
-            tmp.renameTo(file)
-        }
+        val file = fileFor(kind, key)
+        writeAtomic(file, now + kind.ttlMs, bytes)
         file.setLastModified(now)
         enforceLimit(kind, now)
     }
 
-    /** The stored bytes, or null when missing or past its TTL. A hit counts as a use (LRU). */
+    /** The stored bytes, or null when missing or expired. A hit counts as a use (LRU; extends tiles). */
     fun get(kind: CacheKind, key: String): ByteArray? {
         val file = fileFor(kind, key)
         if (!file.isFile) return null
         val now = clock()
-        if (expired(file, kind.ttlMs, now)) {
+        val raw = runCatching { file.readBytes() }.getOrNull()
+        if (raw == null || raw.size < HEADER_BYTES) {
             file.delete()
             return null
         }
+        val expireAt = ByteBuffer.wrap(raw, 0, HEADER_BYTES).long
+        if (now > expireAt) {
+            file.delete()
+            return null
+        }
+        if (kind.expiryFromAccess) {
+            runCatching {
+                RandomAccessFile(file, "rw").use { raf ->
+                    raf.seek(0)
+                    raf.writeLong(now + kind.ttlMs)
+                }
+            }
+        }
         file.setLastModified(now)
-        return file.readBytes()
+        return raw.copyOfRange(HEADER_BYTES, raw.size)
     }
 
     fun remove(kind: CacheKind, key: String) {
@@ -94,7 +113,7 @@ class CacheJanitor(
     fun clearDraft(id: String) = remove(CacheKind.Draft, "draft:$id")
 
     /**
-     * Deletes everything past its TTL and trims the visited-station cache to the newest
+     * Deletes everything past its expiry and trims the visited-station cache to the newest
      * [CachePolicy.VISITED_MAX]. Call on every app start, before anything reads the cache.
      */
     fun sweep(now: Long = clock()) {
@@ -102,7 +121,8 @@ class CacheJanitor(
             val files = dir(kind).listFiles() ?: continue
             for (f in files) {
                 if (!f.isFile) continue
-                if (f.name.endsWith(".tmp") || expired(f, kind.ttlMs, now)) f.delete()
+                val expireAt = if (f.name.endsWith(".tmp")) null else runCatching { expireAtOf(f) }.getOrNull()
+                if (expireAt == null || now > expireAt) f.delete()
             }
             enforceLimit(kind, now)
         }
@@ -116,16 +136,39 @@ class CacheJanitor(
     }
 
     private fun entries(kind: CacheKind, now: Long): List<File> =
-        dir(kind).listFiles()?.filter { it.isFile && !it.name.endsWith(".tmp") && !expired(it, kind.ttlMs, now) }.orEmpty()
+        dir(kind).listFiles()?.filter { f ->
+            f.isFile && !f.name.endsWith(".tmp") && runCatching { now <= expireAtOf(f) }.getOrDefault(false)
+        }.orEmpty()
 
-    private fun expired(file: File, ttlMs: Long, now: Long) = now - file.lastModified() > ttlMs
+    private fun expireAtOf(file: File): Long? {
+        if (file.length() < HEADER_BYTES) return null
+        val header = ByteArray(HEADER_BYTES)
+        RandomAccessFile(file, "r").use { raf -> raf.readFully(header) }
+        return ByteBuffer.wrap(header).long
+    }
+
+    private fun writeAtomic(file: File, expireAt: Long, bytes: ByteArray) {
+        val payload = ByteArray(HEADER_BYTES + bytes.size)
+        ByteBuffer.wrap(payload, 0, HEADER_BYTES).putLong(expireAt)
+        System.arraycopy(bytes, 0, payload, HEADER_BYTES, bytes.size)
+        val tmp = File(file.parentFile, file.name + ".tmp")
+        tmp.writeBytes(payload)
+        if (!tmp.renameTo(file)) {
+            // Never delete the previous file first: a failed replacement keeps the last good copy.
+            tmp.delete()
+            throw java.io.IOException("could not replace ${file.name}")
+        }
+    }
 
     private fun sha256(text: String): String =
         MessageDigest.getInstance("SHA-256").digest(text.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }
 
     companion object {
-        private val COORDINATES = Regex("""-?\d{1,3}\.\d{3,}\s*[,;/ ]\s*-?\d{1,3}\.\d{3,}""")
+        private const val HEADER_BYTES = 8
+
+        // A latitude/longitude pair with any precision, including integers ("38,-9" or "38.75, -9.17").
+        private val COORDINATES = Regex("""(?<![\d.])\d{1,3}(?:\.\d+)?\s*[,;/| ]\s*-?\d{1,3}(?:\.\d+)?(?![\d.])""")
         private val POSITION_WORDS = setOf(
             "gps", "lat", "lon", "lng", "latitude", "longitude", "position", "coord", "coords", "fix",
         )

@@ -26,6 +26,8 @@ class OopTest {
                 url.contains("/comments") -> HttpReply(200, COMMENTS.toByteArray())
                 url.endsWith("/api/v1/missions") -> HttpReply(200, MISSIONS.toByteArray())
                 url.endsWith("/api/v1/stations/GONE") -> HttpReply(404, """{"error":"not_found"}""".toByteArray())
+                url.endsWith("/api/v1/stations/OSM-n123") -> HttpReply(200, """{"id":"OSM-n123","name":"A confirmar","lifecycle":"unconfirmed"}""".toByteArray())
+                url.endsWith("/api/v1/stations/OSM-w123") -> HttpReply(200, """{"id":"OSM-w123","name":"Em obras","lifecycle":"construction"}""".toByteArray())
                 else -> HttpReply(404, "{}".toByteArray())
             }
         }
@@ -90,7 +92,7 @@ class OopTest {
         assertEquals("1", page.comments[0].socketId)
         assertEquals("Ana", page.comments[0].author)
         assertNull(page.comments[1].author)
-        assertEquals("https://oop.test/api/v1/stations/EZC-AMD-00051/comments?limit=20", transport.calls.last())
+        assertEquals("GET https://oop.test/api/v1/stations/EZC-AMD-00051/comments?limit=20", transport.calls.last())
     }
 
     @Test
@@ -102,7 +104,7 @@ class OopTest {
         assertEquals("EZC-AMD-00051", places[0].id)
         assertEquals("Amadora", places[0].name.of("pt"))
         assertEquals(1000, ANSWER_MAX)
-        assertEquals(21, answerLength("  A tomada está livre  "))
+        assertEquals(19, answerLength("  A tomada está livre  "))
         val body = kotlinx.serialization.json.Json.parseToJsonElement(answerBody("  A tomada está livre  ")) as kotlinx.serialization.json.JsonObject
         assertEquals("A tomada está livre", (body["text"] as kotlinx.serialization.json.JsonPrimitive).content)
         val reply = client.answer("tok", "EZC-AMD-00051", "Está livre")
@@ -118,7 +120,7 @@ class OopTest {
         // Minimal JPEG: SOI, APP1 with EXIF-looking payload, SOS with one scan byte, EOI, then trailing data.
         val jpeg = ByteArrayOutputStream().apply {
             write(byteArrayOf(0xff.toByte(), 0xd8.toByte()))
-            write(byteArrayOf(0xff.toByte(), 0xe1.toByte(), 0x00, 0x08, 'E'.code.toByte(), 'x'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte(), 0, 0, 0, 0))
+            write(byteArrayOf(0xff.toByte(), 0xe1.toByte(), 0x00, 0x0a, 'E'.code.toByte(), 'x'.code.toByte(), 'i'.code.toByte(), 'f'.code.toByte(), 0, 0, 0, 0))
             write(byteArrayOf(0xff.toByte(), 0xdb.toByte(), 0x00, 0x04, 1, 2))
             write(byteArrayOf(0xff.toByte(), 0xda.toByte(), 0x00, 0x04, 1, 2, 3, 4, 0xff.toByte(), 0x00, 0x11))
             write(byteArrayOf(0xff.toByte(), 0xd9.toByte()))
@@ -128,6 +130,25 @@ class OopTest {
         val stripped = PhotoFile.strip(jpeg)!!
         assertTrue(PhotoFile.isClean(stripped))
         assertTrue(stripped.size < jpeg.size)
+
+        // A JFIF APP0 with an embedded 1x1 thumbnail: strip removes the thumbnail, isClean rejects it.
+        val withThumb = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0xff.toByte(), 0xd8.toByte()))
+            write(byteArrayOf(0xff.toByte(), 0xe0.toByte(), 0x00, 0x13))
+            write("JFIF\u0000".toByteArray())
+            write(byteArrayOf(1, 1, 0, 0, 1, 0, 1, 1, 1, 0x11, 0x22, 0x33))
+            write(byteArrayOf(0xff.toByte(), 0xdb.toByte(), 0x00, 0x04, 1, 2))
+            write(byteArrayOf(0xff.toByte(), 0xd9.toByte()))
+        }.toByteArray()
+        assertFalse(PhotoFile.isClean(withThumb))
+        val cleaned = PhotoFile.strip(withThumb)!!
+        assertTrue(PhotoFile.isClean(cleaned))
+        assertTrue(cleaned.size < withThumb.size)
+        // The JFIF header is kept, with its thumbnail dimensions at zero.
+        assertEquals(0xff, cleaned[2].toInt() and 0xff)
+        assertEquals(0xe0, cleaned[3].toInt() and 0xff)
+        assertEquals(0, cleaned[18].toInt() and 0xff)
+        assertEquals(0, cleaned[19].toInt() and 0xff)
 
         // Mosaic: a 100 x 50 zone over 1000 x 1000 is blocked, and averaging a uniform area keeps the colour.
         val mosaic = Mosaic(Box(0.1f, 0.1f, 0.1f, 0.05f), 1000, 1000)

@@ -126,12 +126,15 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
             }
         }
 
+        val atCapacity = state.garage.size >= Garage.MAX_VEHICLES
+        if (atCapacity) Text(stringResource(R.string.garagem_limit), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+        if (state.saveFailed) Text(stringResource(R.string.garagem_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = {
                 editing = Vehicle(id = "custom-${System.currentTimeMillis()}", nickname = null, batteryKwh = 50.0, startPct = 20, targetPct = 80, acKw = 11.0, dcKw = 100.0)
                 isNew = true
-            }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.garagem_add_custom), maxLines = 1) }
-            OutlinedButton(onClick = { browsing = !browsing; openModel = null }, modifier = Modifier.weight(1f), enabled = catalogue != null) {
+            }, modifier = Modifier.weight(1f), enabled = !atCapacity) { Text(stringResource(R.string.garagem_add_custom), maxLines = 1) }
+            OutlinedButton(onClick = { browsing = !browsing; openModel = null }, modifier = Modifier.weight(1f), enabled = catalogue != null && !atCapacity) {
                 Text(stringResource(R.string.garagem_add_catalogue), maxLines = 1)
             }
         }
@@ -151,14 +154,18 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
                 Text(opened.displayName, style = MaterialTheme.typography.titleMedium, color = brand.ink)
                 for (version in opened.versions) {
                     val vehicle = Garage.fromCatalogue(opened, version)
+                    // Snapshot the nullable years: VehicleVersion is from another module, so no smart cast.
+                    val from = version.yearFrom
+                    val to = version.yearTo
                     val years = when {
-                        version.yearFrom != null && version.yearTo != null -> stringResource(R.string.garagem_year_range, version.yearFrom, version.yearTo)
-                        version.yearFrom != null -> stringResource(R.string.garagem_year_open, version.yearFrom)
+                        from != null && to != null -> stringResource(R.string.garagem_year_range, from, to)
+                        from != null -> stringResource(R.string.garagem_year_open, from)
                         else -> ""
                     }
-                    BrandCard(Modifier.clickable(enabled = vehicle != null) {
-                        if (vehicle != null) {
-                            runCatching { state.garage.add(vehicle) }
+                    val full = state.garage.size >= Garage.MAX_VEHICLES
+                    BrandCard(Modifier.clickable(enabled = vehicle != null && !full) {
+                        if (vehicle != null && !full) {
+                            state.garage.add(vehicle)
                             state.commitGarage()
                             browsing = false
                             openModel = null
@@ -201,13 +208,17 @@ fun GarageSheet(state: CarroState, onClose: () -> Unit) {
     }
 }
 
+/** Lossless text for an editable number: 99.5 stays "99.5", 100.0 becomes "100". */
+private fun editableNumber(value: Double): String =
+    if (value.isFinite() && value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+
 @Composable
 private fun VehicleEditor(vehicle: Vehicle, isNew: Boolean, lang: String, onCancel: () -> Unit, onSave: (Vehicle) -> Unit) {
     val brand = LocalBrandColors.current
     var nickname by remember(vehicle.id) { mutableStateOf(vehicle.nickname.orEmpty()) }
-    var battery by remember(vehicle.id) { mutableStateOf(formatDecimal(vehicle.batteryKwh, 1, "en")) }
-    var ac by remember(vehicle.id) { mutableStateOf(vehicle.acKw?.let { formatDecimal(it, 1, "en") }.orEmpty()) }
-    var dc by remember(vehicle.id) { mutableStateOf(vehicle.dcKw?.let { formatDecimal(it, 0, "en") }.orEmpty()) }
+    var battery by remember(vehicle.id) { mutableStateOf(editableNumber(vehicle.batteryKwh)) }
+    var ac by remember(vehicle.id) { mutableStateOf(vehicle.acKw?.let(::editableNumber).orEmpty()) }
+    var dc by remember(vehicle.id) { mutableStateOf(vehicle.dcKw?.let(::editableNumber).orEmpty()) }
     var volts by remember(vehicle.id) { mutableStateOf(vehicle.volts?.toString().orEmpty()) }
     var start by remember(vehicle.id) { mutableStateOf(vehicle.startPct.toString()) }
     var target by remember(vehicle.id) { mutableStateOf(vehicle.targetPct.toString()) }
@@ -228,13 +239,25 @@ private fun VehicleEditor(vehicle: Vehicle, isNew: Boolean, lang: String, onCanc
             OutlinedTextField(value = start, onValueChange = { start = it }, label = { Text(stringResource(R.string.garagem_start)) }, singleLine = true, modifier = Modifier.weight(1f))
             OutlinedTextField(value = target, onValueChange = { target = it }, label = { Text(stringResource(R.string.garagem_target)) }, singleLine = true, modifier = Modifier.weight(1f))
         }
-        if (error) Text(stringResource(R.string.error_generic), color = MaterialTheme.colorScheme.error)
+        if (error) Text(stringResource(R.string.garagem_invalid), color = MaterialTheme.colorScheme.error)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             Button(onClick = {
-                val b = battery.replace(',', '.').toDoubleOrNull()
-                val s = start.toIntOrNull() ?: vehicle.startPct
-                val t = target.toIntOrNull() ?: vehicle.targetPct
-                if (b == null || b <= 0.0 || b > 250.0 || s !in 0..100 || t !in 1..100 || t <= s) {
+                fun number(text: String): Double? = text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it.isFinite() }
+                // Empty optional fields mean "not known" (null). A non-empty field that does not parse
+                // or is out of range is an error: it never silently drops or rounds the old value.
+                val b = number(battery)
+                val s = start.trim().toIntOrNull()
+                val t = target.trim().toIntOrNull()
+                val acText = ac.trim()
+                val dcText = dc.trim()
+                val voltsText = volts.trim()
+                val acValue = if (acText.isEmpty()) null else number(acText)?.takeIf { it in 1.0..43.0 }
+                val dcValue = if (dcText.isEmpty()) null else number(dcText)?.takeIf { it in 1.0..500.0 }
+                val voltsValue = if (voltsText.isEmpty()) null else voltsText.toIntOrNull()?.takeIf { it in 200..1000 }
+                val acOk = acText.isEmpty() || acValue != null
+                val dcOk = dcText.isEmpty() || dcValue != null
+                val voltsOk = voltsText.isEmpty() || voltsValue != null
+                if (b == null || b <= 0.0 || b > 250.0 || s == null || s !in 0..100 || t == null || t !in 1..100 || t <= s || !acOk || !dcOk || !voltsOk) {
                     error = true
                 } else {
                     error = false
@@ -242,9 +265,9 @@ private fun VehicleEditor(vehicle: Vehicle, isNew: Boolean, lang: String, onCanc
                         vehicle.copy(
                             nickname = nickname.trim().ifBlank { null },
                             batteryKwh = b,
-                            acKw = ac.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.0..43.0 },
-                            dcKw = dc.replace(',', '.').toDoubleOrNull()?.takeIf { it in 1.0..500.0 },
-                            volts = volts.toIntOrNull()?.takeIf { it in 200..1000 },
+                            acKw = acValue,
+                            dcKw = dcValue,
+                            volts = voltsValue,
                             startPct = s,
                             targetPct = t,
                         )

@@ -1,9 +1,13 @@
 package com.ocarroeletrico.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -11,12 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -31,8 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
+import androidx.core.os.CancellationSignal
 import com.ocarroeletrico.core.common.AgentPrompts
 import com.ocarroeletrico.core.common.Point
 import com.ocarroeletrico.core.common.PromptMode
@@ -40,10 +43,11 @@ import com.ocarroeletrico.core.network.ChargerSet
 import com.ocarroeletrico.core.network.GridCell15km
 import com.ocarroeletrico.core.oop.CommentPage
 import com.ocarroeletrico.core.oop.Place
+import com.ocarroeletrico.core.pricing.Garage
 import com.ocarroeletrico.core.pricing.QuoteResponse
 import com.ocarroeletrico.core.pricing.SimulateResponse
+import com.ocarroeletrico.core.pricing.Vehicle
 import com.ocarroeletrico.core.pricing.Wallet
-import com.ocarroeletrico.core.pricing.Garage
 import com.ocarroeletrico.core.voltaria.VoltariaBundle
 import com.ocarroeletrico.uikit.AgentIntents
 import com.ocarroeletrico.uikit.AgentLauncherSheet
@@ -58,8 +62,8 @@ import com.ocarroeletrico.uikit.Mascot
 import com.ocarroeletrico.uikit.ModeOnboarding
 import com.ocarroeletrico.uikit.NavDest
 import com.ocarroeletrico.uikit.ProfileSheetContent
-import com.ocarroeletrico.uikit.ThemeChoice
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -72,26 +76,35 @@ class CarroState(val graph: AppGraph) {
     var bundle by mutableStateOf(graph.loadBundle())
     var garage by mutableStateOf(graph.loadGarage())
     var wallet by mutableStateOf(graph.loadWallet())
+    var saveFailed by mutableStateOf(false)
 
     // RAM only: the position never touches disk.
     var position by mutableStateOf<Point?>(null)
+    var locating by mutableStateOf(false)
     var chargers by mutableStateOf<ChargerSet?>(null)
     var chargersTried by mutableStateOf(false)
+    var chargersLoading by mutableStateOf(false)
+
     var quote by mutableStateOf<QuoteResponse?>(null)
     var quoteTried by mutableStateOf(false)
     var quoteFailed by mutableStateOf(false)
+    var quoteKey by mutableStateOf<String?>(null)
+    var quoteRequest by mutableStateOf(0)
 
     var omie by mutableStateOf(OmieSnapshot())
     var omieTried by mutableStateOf(false)
+    var omieLoading by mutableStateOf(false)
     var simKwh by mutableStateOf(38)
     var sim by mutableStateOf<SimulateResponse?>(null)
-    var simTried by mutableStateOf(false)
 
     var missions by mutableStateOf<List<Place>?>(null)
     var missionsTried by mutableStateOf(false)
+    var missionsLoading by mutableStateOf(false)
+    var missionsWanted by mutableStateOf(false)
     var selectedStationId by mutableStateOf<String?>(null)
     var stationTab by mutableStateOf("precos")
     var comments by mutableStateOf<Map<String, CommentPage?>>(emptyMap())
+    var commentErrors by mutableStateOf<Set<String>>(emptySet())
     var openGuideSlug by mutableStateOf<String?>(null)
     var update by mutableStateOf(graph.directUpdater.state)
 
@@ -111,29 +124,105 @@ class CarroState(val graph: AppGraph) {
         aiOpen = true
     }
 
-    fun saveGarage() = graph.saveGarage(garage)
-    fun saveWallet() = graph.saveWallet(wallet)
+    /** Retries the quote without needing a new position (the same coordinates used to skip it). */
+    fun retryQuote() {
+        quoteRequest++
+    }
 
-    /** Saves and swaps in a fresh Garage instance so Compose recomposes the selection. */
-    fun commitGarage() {
-        saveGarage()
-        garage = Garage(garage.all, garage.selectedId)
+    fun requestMissions() {
+        missionsWanted = true
+    }
+
+    fun retryComments(id: String) {
+        comments = comments - id
+        commentErrors = commentErrors - id
+    }
+
+    /** Saves the garage encrypted and swaps in a fresh instance so Compose recomposes the selection. */
+    fun commitGarage(): Boolean {
+        val ok = graph.saveGarage(garage)
+        if (ok) garage = Garage(garage.all, garage.selectedId)
+        saveFailed = !ok
+        return ok
+    }
+
+    fun commitWallet() {
+        val ok = graph.saveWallet(wallet)
+        if (ok) wallet = Wallet(wallet.all)
+        saveFailed = !ok
     }
 }
+
+private const val LOCATION_MAX_AGE_MS = 5 * 60_000L
 
 private fun hasLocation(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
         ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-/** Foreground last known position from Android's own LocationManager. Never stored, never sent. */
-private fun lastKnown(context: Context): Point? {
+/**
+ * The newest cached position across Android's own providers, ignoring fixes older than
+ * [maxAgeMs]. Never stored, never sent. Null when there is no fresh enough fix.
+ */
+private fun lastKnown(context: Context, maxAgeMs: Long = LOCATION_MAX_AGE_MS, now: Long = System.currentTimeMillis()): Point? {
     if (!hasLocation(context)) return null
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
+    var best: android.location.Location? = null
     for (provider in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER, LocationManager.PASSIVE_PROVIDER)) {
-        val location = runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-        if (location != null) return Point(location.latitude, location.longitude)
+        val location = runCatching { manager.getLastKnownLocation(provider) }.getOrNull() ?: continue
+        if (now - location.time > maxAgeMs) continue
+        if (best == null || location.time > best.time) best = location
+    }
+    return best?.let { Point(it.latitude, it.longitude) }
+}
+
+/**
+ * One foreground location fix from the platform (no Play Services), with the permission already
+ * granted. Used when the cached position is missing or too old.
+ */
+private fun requestFreshLocation(context: Context, onResult: (Point?) -> Unit) {
+    if (!hasLocation(context)) {
+        onResult(null)
+        return
+    }
+    val manager = context.getSystemService(LocationManager::class.java)
+    if (manager == null) {
+        onResult(null)
+        return
+    }
+    val provider = when {
+        runCatching { manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) }.getOrDefault(false) -> LocationManager.NETWORK_PROVIDER
+        runCatching { manager.isProviderEnabled(LocationManager.GPS_PROVIDER) }.getOrDefault(false) -> LocationManager.GPS_PROVIDER
+        else -> null
+    }
+    if (provider == null) {
+        onResult(null)
+        return
+    }
+    val signal = CancellationSignal()
+    runCatching {
+        LocationManagerCompat.getCurrentLocation(manager, provider, signal, ContextCompat.getMainExecutor(context)) { location ->
+            onResult(location?.let { Point(it.latitude, it.longitude) })
+        }
+    }.onFailure { onResult(null) }
+}
+
+private fun findActivity(context: Context): Activity? {
+    var current: Context? = context
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
     }
     return null
+}
+
+/** Identity of a quote request: any change in its inputs hides the old quote immediately. */
+private fun quoteKeyOf(pos: Point?, vehicle: Vehicle?, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
+    if (pos == null || vehicle == null || chargers == null) return null
+    val batch = GridCell15km.batchFor(chargers.sites, pos.lat, pos.lon)
+    return listOf(
+        pos.lat, pos.lon, batch.joinToString(","), vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
+        vehicle.acKw, vehicle.dcKw, vehicle.volts, vehicle.connectors, vehicle.curve, wallet.myTariffIds(), lang,
+    ).joinToString("|")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -159,16 +248,28 @@ fun CarroRoot(graph: AppGraph) {
         var showAbout by remember { mutableStateOf(false) }
 
         // Location is asked only when the person taps "Onde estou".
+        fun fetchFresh() {
+            state.locating = true
+            requestFreshLocation(context) { point ->
+                if (point != null) state.position = point
+                state.locating = false
+            }
+        }
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
-            if (grants.values.any { it }) state.position = lastKnown(context)
+            if (grants.values.any { it }) {
+                lastKnown(context)?.let { state.position = it }
+                fetchFresh()
+            }
         }
         fun locate() {
-            if (hasLocation(context)) {
-                state.position = lastKnown(context)
-                if (state.position == null) permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-            } else {
+            if (!hasLocation(context)) {
                 permissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                return
             }
+            // A recent cached fix answers at once; otherwise (or as well) ask for a fresh foreground fix.
+            val cached = lastKnown(context)
+            if (cached != null) state.position = cached
+            fetchFresh()
         }
 
         // On open only: sweep the cache, refresh Voltaria weekly, check versions.json on schedule.
@@ -181,16 +282,17 @@ fun CarroRoot(graph: AppGraph) {
                 }
                 state.update = graph.directUpdater.checkOnOpen()
             }
-            if (hasLocation(context)) state.position = lastKnown(context)
+            lastKnown(context)?.let { state.position = it }
         }
 
-        // Android's installer answers come back through InstallResults.
+        // Android's installer answers come back through InstallResults (kept while no listener is attached).
         DisposableEffect(Unit) {
-            InstallResults.listener = { intent ->
+            val listener: (Intent) -> Unit = { intent ->
                 graph.directUpdater.answer(intent)
                 state.update = graph.directUpdater.state
             }
-            onDispose { InstallResults.listener = null }
+            InstallResults.attach(listener)
+            onDispose { InstallResults.detach(listener) }
         }
         val confirm = state.update.confirm
         LaunchedEffect(confirm) {
@@ -202,60 +304,92 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // Chargers: downloaded whole into RAM when the Complete mode or a location needs them.
+        // The "tried" flag is set only after the load finishes, so a cancelled load is retried.
         LaunchedEffect(mode, state.position) {
-            if ((mode == AppMode.Complete || state.position != null) && state.chargers == null && !state.chargersTried) {
-                state.chargersTried = true
-                state.chargers = withContext(Dispatchers.IO) { graph.loadChargers() }
+            if ((mode == AppMode.Complete || state.position != null) && state.chargers == null && !state.chargersTried && !state.chargersLoading) {
+                state.chargersLoading = true
+                try {
+                    val loaded = withContext(Dispatchers.IO) { graph.loadChargers() }
+                    state.chargers = loaded
+                    state.chargersTried = true
+                } finally {
+                    state.chargersLoading = false
+                }
             }
         }
 
         // Quote for the canonical 15 km cell batch around the person (never the position itself).
-        LaunchedEffect(state.position, state.chargers, state.garage.selectedId, state.garage.all, state.wallet.all, lang) {
-            val pos = state.position ?: return@LaunchedEffect
-            val chargers = state.chargers ?: return@LaunchedEffect
-            val vehicle = state.garage.selectedVehicle ?: return@LaunchedEffect
+        // The quote is tied to the inputs that produced it: changing car, wallet or language hides
+        // the old quote at once and the screen never shows a price for another request.
+        LaunchedEffect(state.position, state.chargers, state.garage.selectedId, state.garage.all, state.wallet.all, lang, state.quoteRequest) {
+            val pos = state.position
+            val chargers = state.chargers
+            val vehicle = state.garage.selectedVehicle
+            val key = quoteKeyOf(pos, vehicle, chargers, state.wallet, lang)
+            if (key != state.quoteKey) {
+                state.quoteKey = key
+                state.quote = null
+                state.quoteTried = false
+                state.quoteFailed = false
+            }
+            if (pos == null || chargers == null || vehicle == null) return@LaunchedEffect
             val batch = GridCell15km.batchFor(chargers.sites, pos.lat, pos.lon)
             if (batch.isEmpty()) {
                 state.quote = null
                 state.quoteTried = true
+                state.quoteFailed = false
                 return@LaunchedEffect
             }
-            state.quoteTried = false
             val result = withContext(Dispatchers.IO) {
-                graph.quoteFor(batch, vehicle.quoteCar(), state.wallet, lang)
+                runCatching { graph.quoteFor(batch, vehicle.quoteCar(), state.wallet, lang) }.getOrNull()
             }
+            if (state.quoteKey != key) return@LaunchedEffect
             state.quote = result
             state.quoteFailed = result == null
             state.quoteTried = true
         }
 
-        // OMIE + simulator only when their screens are open.
+        // OMIE only when its screens are open.
         LaunchedEffect(tab) {
-            if ((tab == "boa_hora" || tab == "precos") && !state.omieTried) {
-                state.omieTried = true
-                state.omie = withContext(Dispatchers.IO) { graph.loadOmie() }
+            if ((tab == "boa_hora" || tab == "precos") && !state.omieTried && !state.omieLoading) {
+                state.omieLoading = true
+                try {
+                    val loaded = withContext(Dispatchers.IO) { graph.loadOmie() }
+                    state.omie = loaded
+                    state.omieTried = true
+                } finally {
+                    state.omieLoading = false
+                }
             }
         }
+        // Simulator: debounced while the slider moves, so dragging starts one request, not dozens.
         LaunchedEffect(tab, state.simKwh) {
             if (tab == "precos") {
-                val result = withContext(Dispatchers.IO) { graph.simulate(state.simKwh) }
-                state.sim = result
-                state.simTried = true
+                delay(300)
+                state.sim = withContext(Dispatchers.IO) { graph.simulate(state.simKwh) }
             }
         }
 
-        // Community: missions and station comments load only when opened.
-        LaunchedEffect(tab) {
-            if (tab == "comunidade" && !state.missionsTried) {
-                state.missionsTried = true
-                state.missions = withContext(Dispatchers.IO) { graph.missions() }
+        // Community: missions load only when the Community tab or the mission filter is opened.
+        LaunchedEffect(tab, state.missionsWanted) {
+            if ((tab == "comunidade" || state.missionsWanted) && !state.missionsTried && !state.missionsLoading) {
+                state.missionsLoading = true
+                try {
+                    val loaded = withContext(Dispatchers.IO) { graph.missions() }
+                    state.missions = loaded
+                    state.missionsTried = true
+                } finally {
+                    state.missionsLoading = false
+                }
             }
         }
-        LaunchedEffect(tab, state.selectedStationId, state.stationTab) {
+        // Station comments load only when the comments tab is opened; failures are kept apart from loading.
+        LaunchedEffect(tab, state.selectedStationId, state.stationTab, state.comments, state.commentErrors) {
             val id = state.selectedStationId
-            if (tab == "postos" && id != null && state.stationTab == "comentarios" && id !in state.comments) {
+            if (tab == "postos" && id != null && state.stationTab == "comentarios" && id !in state.comments && id !in state.commentErrors) {
                 val page = withContext(Dispatchers.IO) { graph.comments(id) }
                 state.comments = state.comments + (id to page)
+                if (page == null) state.commentErrors = state.commentErrors + id
             }
         }
 
@@ -308,7 +442,13 @@ fun CarroRoot(graph: AppGraph) {
                     )
                     Box(Modifier.fillMaxWidth().weight(1f)) {
                         when (tab) {
-                            "carregar" -> CarregarScreen(state, onLocate = ::locate, onOpenStation = { id -> state.selectedStationId = id; state.stationTab = "precos"; tab = "postos" }, onOpenGarage = { sheet = "garage" })
+                            "carregar" -> CarregarScreen(
+                                state,
+                                onLocate = ::locate,
+                                onRetryQuote = { state.retryQuote() },
+                                onOpenStation = { id -> state.selectedStationId = id; state.stationTab = "precos"; tab = "postos" },
+                                onOpenGarage = { sheet = "garage" },
+                            )
                             "boa_hora" -> BoaHoraScreen(state, onOpenPrecos = { tab = "precos" })
                             "duvidas" -> DuvidasScreen(state, onOpenGuide = { slug -> tab = "guias"; state.openGuideSlug = slug })
                             "postos" -> PostosScreen(state, onLocate = ::locate)
@@ -327,13 +467,12 @@ fun CarroRoot(graph: AppGraph) {
             AlertDialog(
                 onDismissRequest = { },
                 title = { Text(stringResource(R.string.update_available, updateVersion)) },
-                text = { Text(stringResource(R.string.app_subtitle)) },
+                text = { Text(stringResource(if (state.update.failed) R.string.update_failed else R.string.app_subtitle)) },
                 confirmButton = {
                     TextButton(onClick = {
                         scope.launch {
-                            val ok = withContext(Dispatchers.IO) { graph.directUpdater.install() }
+                            withContext(Dispatchers.IO) { graph.directUpdater.install() }
                             state.update = graph.directUpdater.state
-                            if (!ok) Unit
                         }
                     }) { Text(stringResource(R.string.update_install)) }
                 },
@@ -366,6 +505,8 @@ fun CarroRoot(graph: AppGraph) {
                         state.language = tag
                         graph.settings.applyLanguage(context, tag)
                         sheet = null
+                        // Before Android 13 the resources only change on recreation.
+                        if (Build.VERSION.SDK_INT < 33) findActivity(context)?.recreate()
                     },
                     onOpenAbout = { sheet = null; showAbout = true },
                 )
@@ -374,7 +515,7 @@ fun CarroRoot(graph: AppGraph) {
                 GarageSheet(state, onClose = { sheet = null })
             }
             "photo" -> ModalBottomSheet(onDismissRequest = { sheet = null }, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
-                PhotoSheet(state)
+                PhotoSheet(state, onOpenUrl = { url -> AgentIntents.openWeb(context, url) })
             }
         }
 

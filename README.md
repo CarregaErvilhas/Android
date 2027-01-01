@@ -5,7 +5,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 | App | Id | What |
 | --- | --- | --- |
 | **O Carro Elétrico** (`apps/carro`) | `com.ocarroeletrico.app` | The driver's mega app: Modo Simples (ELI5) and Modo Completo (Postos, Preços & OMIE, Guias & Lei, Comunidade). |
-| **Cabo Solto** (`apps/cabosolto`) | `com.ocarroeletrico.cabosolto` | `#CaçaAosPostos`: silent trip radar, alerts and Android Auto. Same id and signing key as the current app. |
+| **Cabo Solto** (`apps/cabosolto`) | `com.ocarroeletrico.cabosolto` | `#CaçaAosPostos` migration skeleton: same id and signing key as the current app. The silent trip radar, alerts and Android Auto come from the existing app and move here in a later PR (see [`apps/cabosolto/MIGRATION.md`](apps/cabosolto/MIGRATION.md)); this skeleton is not released. |
 | **Renováveis** (`apps/renovaveis`) | `net.renovaveis.app` | Energy at home: solar, batteries, heat pumps, electricity and gas tariffs. No location, no LiteRT. |
 
 **State:** v1 is distributed as a direct APK from <https://download.ocarroeletrico.com/ocarroeletrico.apk>. No Google Play Services.
@@ -36,7 +36,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 - **Two modes.** Modo Simples (ELI5: Carregar, Boa Hora?, Dúvidas) and Modo Completo (Postos, Preços & OMIE, Guias & Lei, Comunidade), chosen on first start and switchable without a two-line top bar.
 - **Accessibility first.** Colour never alone (icon + shape + text), high contrast mode, 48 dp targets, `fontScale` up to 200%, TalkBack `customActions` on the vehicle chip, reduced motion respected.
 - **Languages: `pt-PT` and `en-GB`,** written in each language, chosen per app with Android's per-app language (`locales_config.xml`).
-- **Content ships inside the APK.** `assets/voltaria-bundle-v1.json.gz` is built from `Voltaria` at build time. Weekly ETag refresh from `voltaria.ocarroeletrico.com`; a future `schema: 2` is ignored in safety.
+- **Content ships inside the APK.** `assets/voltaria-bundle-v1.json.gz` is built from `Voltaria` at build time. Weekly ETag refresh from `voltaria.ocarroeletrico.com/<app>/voltaria-bundle-v1.json.gz` (`carro` and `renovaveis` have separate selections and the app refuses a bundle for another app); a future `schema: 2` is ignored in safety.
 
 ## Build and test
 

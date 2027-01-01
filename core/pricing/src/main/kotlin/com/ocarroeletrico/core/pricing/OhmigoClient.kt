@@ -21,18 +21,18 @@ const val OHMIGO_BASE_URL = "https://ohmigo.ocarroeletrico.com"
 const val OHMIGO_MAX_SITE_IDS = 25
 
 /** One option (a CEME tariff, ad hoc price, direct offer or OPC direct price) as ohmigo answers it. */
-class QuoteOption(private val raw: JsonObject) {
-    val tariffId: String? get() = raw.str("tariffId")
-    val offerId: String? get() = raw.str("offerId")
-    val kind: String? get() = raw.str("kind")
-    val label: String? get() = raw.str("label")
-    val provider: String? get() = raw.str("provider")
-    val audience: String? get() = raw.str("audience")
-    val total: Double? get() = raw.dbl("total")
-    val yours: Boolean? get() = raw.bool("yours")
-    val notYours: Boolean? get() = raw.bool("notYours")
-    val listed: Boolean? get() = raw.bool("listed")
-    val raw: JsonObject get() = raw
+class QuoteOption(private val json: JsonObject) {
+    val tariffId: String? get() = json.str("tariffId")
+    val offerId: String? get() = json.str("offerId")
+    val kind: String? get() = json.str("kind")
+    val label: String? get() = json.str("label")
+    val provider: String? get() = json.str("provider")
+    val audience: String? get() = json.str("audience")
+    val total: Double? get() = json.dbl("total")
+    val yours: Boolean? get() = json.bool("yours")
+    val notYours: Boolean? get() = json.bool("notYours")
+    val listed: Boolean? get() = json.bool("listed")
+    val raw: JsonObject get() = json
 
     /** The server's `yours`, or, when the server sent none, whether the tariff is in the person's wallet. */
     fun isYours(myTariffIds: List<String>): Boolean =

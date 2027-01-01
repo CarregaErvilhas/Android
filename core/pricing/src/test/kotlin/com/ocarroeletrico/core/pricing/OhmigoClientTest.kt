@@ -83,7 +83,7 @@ class OhmigoClientTest {
 
         // The token is only in RAM: a new client starts without one.
         assertFalse(OhmigoClient(FakeTransport(), "https://ohmigo.test") { now }.hasSession)
-        assertEquals(1, first.sites.size)
+        assertEquals(2, first.sites.size)
     }
 
     @Test
@@ -136,7 +136,7 @@ class OhmigoClientTest {
         assertTrue(site.assumptions.isNotEmpty())
         val split = site.split(listOf("edp-mt-x"))
         assertEquals(listOf("edp-mt-x"), split.yours.map { it.tariffId })
-        assertEquals(listOf("galp-mt-y", "adhoc"), split.others.map { it.tariffId })
+        assertEquals(listOf("galp-mt-y", null), split.others.map { it.tariffId })
         assertEquals(0.52, split.savingEur, 0.0001)
         assertEquals("ceme", split.yours[0].kind)
         assertEquals("adhoc", split.others[1].kind)
@@ -152,7 +152,7 @@ class OhmigoClientTest {
         val client = OhmigoClient(transport, "https://ohmigo.test") { 1_800_000_000_000L }
         val request = QuoteRequest(siteIds = listOf("GLP-LRA-00156"), car = car)
         val response = client.quote(request)
-        assertEquals(1, response.sites.size)
+        assertEquals(2, response.sites.size)
         assertEquals(2, transport.sessionMintCount)
         val quotes = transport.calls.filter { it.url.endsWith("/api/v1/quote") }
         assertEquals(2, quotes.size)

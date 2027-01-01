@@ -58,13 +58,34 @@ fun parseVersionEntry(json: String, appId: String): VersionEntry? = runCatching 
     VersionEntry(version, url, sha)
 }.getOrNull()
 
-/** Results from Android's installer arrive here, through [InstallReceiver]. */
+/**
+ * Results from Android's installer arrive here, through [InstallReceiver]. A result that arrives
+ * while no screen is listening (the activity is being recreated) is kept and delivered on attach.
+ */
 object InstallResults {
     @Volatile
-    var listener: ((Intent) -> Unit)? = null
+    private var listener: ((Intent) -> Unit)? = null
+    @Volatile
+    private var pending: Intent? = null
 
+    @Synchronized
+    fun attach(callback: (Intent) -> Unit) {
+        listener = callback
+        pending?.let { intent ->
+            pending = null
+            callback(intent)
+        }
+    }
+
+    @Synchronized
+    fun detach(callback: (Intent) -> Unit) {
+        if (listener === callback) listener = null
+    }
+
+    @Synchronized
     fun dispatch(intent: Intent) {
-        listener?.invoke(intent)
+        val current = listener
+        if (current != null) current(intent) else pending = intent
     }
 }
 
@@ -80,6 +101,9 @@ object InstallResults {
  *   accepts downloading the APK.
  * - Downloads straight into Android's installer, which asks again and refuses a file signed with
  *   another key. [VersionEntry.sha256], when present, is checked before installing.
+ *
+ * All state transitions are synchronized: the install button, a manifest refresh and the
+ * installer's answer can arrive on different threads.
  */
 class DirectUpdater(
     private val context: Context,
@@ -92,17 +116,22 @@ class DirectUpdater(
 ) {
     private val prefs = context.getSharedPreferences("updates", Context.MODE_PRIVATE)
     @Volatile
-    var state: AppUpdate = AppUpdate().found(prefs.getString("latest", null))
+    var state: AppUpdate = offerFrom(prefs.getString("latest", null))
         private set
 
-    private fun AppUpdate.found(latest: String?): AppUpdate =
-        if (latest != null && isNewerVersion(latest, appVersion)) copy(version = latest, later = prefs.getString("later", null) == latest)
-        else copy(version = null)
+    private fun offerFrom(latest: String?): AppUpdate =
+        if (latest != null && isNewerVersion(latest, appVersion)) AppUpdate(version = latest, later = prefs.getString("later", null) == latest)
+        else AppUpdate()
+
+    /** Replaces only the offer (version/later), keeping any installation in progress. */
+    private fun AppUpdate.withOffer(offer: AppUpdate): AppUpdate =
+        copy(version = offer.version, later = offer.later)
 
     /**
      * Blocking: call from a background dispatcher on app open. Does nothing when the schedule is
      * not due, or when there is no network (the next open will try again).
      */
+    @Synchronized
     fun checkOnOpen(nowMs: Long = clock()): AppUpdate {
         val last = prefs.getLong("checked", 0L).takeIf { it > 0 }
         if (!schedule.isDue(last, nowMs)) return state
@@ -111,15 +140,28 @@ class DirectUpdater(
         } catch (_: IOException) {
             return state
         }
-        prefs.edit().putLong("checked", nowMs).apply()
-        if (reply.notModified) return state
-        val entry = reply.body?.let { parseVersionEntry(String(it, Charsets.UTF_8), appId) } ?: return state
-        reply.etag?.let { prefs.edit().putString("etag", it).apply() }
-        prefs.edit().putString("latest", entry.version).putString("url", entry.url).putString("sha256", entry.sha256).apply()
-        state = AppUpdate().found(entry.version)
+        if (reply.notModified) {
+            prefs.edit().putLong("checked", nowMs).apply()
+            return state
+        }
+        val entry = reply.body?.let { parseVersionEntry(String(it, Charsets.UTF_8), appId) }
+        if (entry == null) {
+            prefs.edit().putLong("checked", nowMs).apply()
+            return state
+        }
+        // Entry and ETag go in one edit, so a later 304 can never pair a new validator with an old entry.
+        prefs.edit()
+            .putLong("checked", nowMs)
+            .putString("etag", reply.etag)
+            .putString("latest", entry.version)
+            .putString("url", entry.url)
+            .putString("sha256", entry.sha256)
+            .apply()
+        state = state.withOffer(offerFrom(entry.version))
         return state
     }
 
+    @Synchronized
     fun later(yes: Boolean) {
         prefs.edit().putString("later", if (yes) state.version else null).apply()
         state = state.copy(later = yes, failed = false)
@@ -134,8 +176,9 @@ class DirectUpdater(
 
     /**
      * Blocking: downloads the APK and hands it to Android's installer. Call from a background
-     * dispatcher. Progress of Android's own question comes back through [InstallResults.listener].
+     * dispatcher. Progress of Android's own question comes back through [InstallResults].
      */
+    @Synchronized
     fun install(): Boolean {
         val version = state.version ?: return false
         if (state.busy) return false
@@ -179,7 +222,7 @@ class DirectUpdater(
                             }
                             val actual = digest.digest().joinToString("") { "%02x".format(it) }
                             if (expected != null && !expected.equals(actual, ignoreCase = true)) throw IOException("APK checksum mismatch")
-                            session.commit(installerIntent(context, id))
+                            session.commit(installerIntent(context, id).intentSender)
                         }
                     }
                 } finally {
@@ -203,6 +246,7 @@ class DirectUpdater(
     }
 
     /** Android's installer answered: either its question ([AppUpdate.confirm]) or the outcome. */
+    @Synchronized
     fun answer(intent: Intent) {
         val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
@@ -217,6 +261,7 @@ class DirectUpdater(
     }
 
     /** Android's own question is on the screen; anything but a yes leaves the offer as it was. */
+    @Synchronized
     fun asked() {
         state = state.copy(busy = false, confirm = null)
     }

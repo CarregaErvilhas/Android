@@ -1,5 +1,6 @@
 package com.ocarroeletrico.core.network
 
+import com.ocarroeletrico.core.common.METRES_PER_DEGREE
 import com.ocarroeletrico.core.common.Point
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -255,7 +256,21 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
             return id
         }
 
-        private fun gunzip(bytes: ByteArray) = GZIPInputStream(bytes.inputStream()).use { it.readBytes() }
+        /** Decompresses with a hard cap: a small gzip payload must not exhaust the heap. */
+        private fun gunzip(bytes: ByteArray): ByteArray =
+            GZIPInputStream(bytes.inputStream()).use { input ->
+                val out = ByteArrayOutputStream()
+                val buf = ByteArray(16 * 1024)
+                var total = 0
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > MAX_BYTES) throw IOException("decompressed data larger than $MAX_BYTES bytes")
+                    out.write(buf, 0, n)
+                }
+                out.toByteArray()
+            }
     }
 }
 

@@ -12,4 +12,5 @@
     <string name="privacy_line">Para os avisos, os mapas e a volta, a posição nunca sai do telemóvel.</string>
     <string name="open_site">Abrir cabosolto.ocarroeletrico.com</string>
     <string name="open_ocarroeletrico">Abrir ocarroeletrico.com</string>
+    <string name="open_failed">Nenhum navegador conseguiu abrir o endereço. Ficou copiado para a área de transferência: %1$s</string>
 </resources>

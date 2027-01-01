@@ -40,7 +40,7 @@
     <string name="about_p1">Sem permissão de localização, sem LiteRT, sem Google Play Services e sem rastreio.</string>
     <string name="about_p2">Os guias vivem dentro do APK e são atualizados no máximo uma vez por semana com um pedido ETag. Nada sobre ti sai do telemóvel.</string>
     <string name="about_licence_title">Licença comunitária</string>
-    <string name="about_licence_notice">Ferramenta comunitária, gratuita para quem conduz. O uso comercial ou intensivo precisa de licença, que ajuda a manter os sites no ar.</string>
+    <string name="about_licence_notice">O código da app está sob licença MIT. Os sites e serviços de dados do grupo são gratuitos para quem conduz; o uso comercial ou intensivo desses serviços precisa de licença, que ajuda a mantê-los no ar.</string>
     <string name="about_licence_cta">Ver licenciamento</string>
     <string name="about_version">Versão %1$s</string>
     <string name="about_mascot">As mascotes são marcas do grupo e ficam fora da licença MIT. O código é aberto.</string>

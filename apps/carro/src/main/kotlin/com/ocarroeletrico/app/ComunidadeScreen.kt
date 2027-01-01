@@ -120,9 +120,14 @@ fun ComunidadeScreen(state: CarroState, onOpenPhoto: () -> Unit, onOpenUrl: (Str
     }
 }
 
-/** Photo sheet: Android's own picker, then EXIF/Ultra HDR cleaning checked by `PhotoFile.isClean`. */
+/**
+ * Photo sheet: Android's own picker, then metadata cleaning (EXIF, Ultra HDR, JFIF thumbnail,
+ * anything after the end of the image) checked by `PhotoFile.isClean`. The cleaned JPEG is then
+ * uploaded on olh'o'posto in the browser: sending needs the person's OpenStreetMap account, and
+ * the upload page is where faces and number plates are blurred and reviewed.
+ */
 @Composable
-fun PhotoSheet(state: CarroState) {
+fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
     val context = LocalContext.current
     val brand = LocalBrandColors.current
     var uri by remember { mutableStateOf<Uri?>(null) }
@@ -130,10 +135,17 @@ fun PhotoSheet(state: CarroState) {
     var meta by remember { mutableStateOf<PhotoMeta?>(null) }
     var clean by remember { mutableStateOf<Boolean?>(null) }
     var failed by remember { mutableStateOf(false) }
+    var unsupported by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked -> uri = picked }
 
     LaunchedEffect(uri) {
         val picked = uri ?: return@LaunchedEffect
+        // A new selection starts from scratch: the previous photo's bytes and status must not linger.
+        bytes = null
+        meta = null
+        clean = null
+        failed = false
+        unsupported = false
         val data = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.openInputStream(picked)?.use { it.readBytes() } }.getOrNull()
         }
@@ -141,7 +153,11 @@ fun PhotoSheet(state: CarroState) {
             failed = true
             return@LaunchedEffect
         }
-        failed = false
+        // The cleaner handles JPEG only (the format olh'o'posto accepts for this flow).
+        if (data.size < 2 || (data[0].toInt() and 0xff) != 0xff || (data[1].toInt() and 0xff) != 0xd8) {
+            unsupported = true
+            return@LaunchedEffect
+        }
         bytes = data
         meta = PhotoFile.read(data)
         clean = PhotoFile.isClean(data)
@@ -167,6 +183,7 @@ fun PhotoSheet(state: CarroState) {
         ) { Text(stringResource(R.string.comunidade_photo_choose)) }
 
         if (failed) Text(stringResource(R.string.comunidade_photo_unreadable), color = brand.ink)
+        if (unsupported) Text(stringResource(R.string.comunidade_photo_not_jpeg), color = brand.ink)
         val current = bytes
         if (current != null) {
             BrandCard {
@@ -196,6 +213,10 @@ fun PhotoSheet(state: CarroState) {
             }
             if (clean == true) {
                 Text(stringResource(R.string.comunidade_photo_ready), style = MaterialTheme.typography.bodyMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                Button(
+                    onClick = { onOpenUrl("$OOP_BASE_URL/" + if (state.lang() == "en") "en/upload" else "enviar") },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.comunidade_photo_continue)) }
             }
         }
         Spacer(Modifier.height(16.dp))

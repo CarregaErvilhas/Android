@@ -39,6 +39,9 @@ import kotlin.math.abs
 /** The label of a vehicle in the top bar chip: nickname or catalogue name, and the "% -> %" it uses. */
 fun Vehicle.chipLabel(): String = "$displayName · ${startPct}→${targetPct}%"
 
+/** The percentage range of a vehicle, never truncated in the chip. */
+fun Vehicle.chipRange(): String = "${startPct}→${targetPct}%"
+
 /**
  * The vehicle chip in the top bar.
  *
@@ -124,14 +127,37 @@ fun VehicleChip(
             label = "vehicle-chip",
         ) { id ->
             val vehicle = vehicles.firstOrNull { it.id == id } ?: selected
-            Text(
-                text = vehicle?.chipLabel() ?: label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = brand.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (vehicle != null) {
+                    // Only the name may be ellipsised; the percentage range always keeps its room.
+                    Text(
+                        text = vehicle.displayName,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = brand.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Text(
+                        text = " · " + vehicle.chipRange(),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = brand.ink,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                } else {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = brand.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.ocarroeletrico.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -21,7 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -54,6 +57,9 @@ private fun groupLabel(id: String): Int? = when (id) {
 fun GuiasScreen(state: CarroState, lang: String) {
     val bundle = state.bundle
     val brand = LocalBrandColors.current
+    // Declared before the detail branch so the search and the chosen group survive opening a guide.
+    var query by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
     val open = state.openGuideSlug
     if (open != null) {
         val skill = bundle.skill(open)
@@ -62,9 +68,14 @@ fun GuiasScreen(state: CarroState, lang: String) {
             return
         }
     }
-    var query by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf<String?>(null) }
-    val today = remember { java.time.LocalDate.now().toString() }
+    // The date moves on at midnight: the incentive states follow it.
+    var today by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            today = java.time.LocalDate.now().toString()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -93,12 +104,13 @@ fun GuiasScreen(state: CarroState, lang: String) {
             }
         }
 
+        val selectedGroup = group
         val results: List<Skill> = if (query.isBlank()) {
-            if (group == null) {
+            if (selectedGroup == null) {
                 bundle.groups.flatMap { g -> g.skills.mapNotNull { slug -> bundle.skill(slug) } }.distinctBy { it.slug }
-            } else bundle.skillsIn(group)
+            } else bundle.skillsIn(selectedGroup)
         } else {
-            VoltariaSearch.search(bundle, query, group, limit = 30).map { it.skill }
+            VoltariaSearch.search(bundle, query, selectedGroup, limit = 30).map { it.skill }
         }
 
         if (results.isEmpty()) {
@@ -109,7 +121,7 @@ fun GuiasScreen(state: CarroState, lang: String) {
             }
         }
 
-        if (query.isBlank() && group == null) {
+        if (query.isBlank() && selectedGroup == null) {
             SectionHeading(stringResource(R.string.guia_incentives_title))
             if (bundle.incentives.isEmpty()) {
                 Text(stringResource(R.string.guia_incentives_empty), color = brand.inkMuted)
@@ -170,6 +182,9 @@ private fun IncentiveCard(entry: Incentive, lang: String, today: String) {
 @Composable
 private fun GuideDetail(state: CarroState, skill: Skill, lang: String) {
     val brand = LocalBrandColors.current
+    BackHandler { state.openGuideSlug = null }
+    val eli5Hint = stringResource(R.string.guia_ai_eli5_hint)
+    val fullHint = stringResource(R.string.guia_ai_full_hint)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -183,10 +198,10 @@ private fun GuideDetail(state: CarroState, skill: Skill, lang: String) {
         Text(skill.description, style = MaterialTheme.typography.bodyMedium, color = brand.inkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
-                state.ask("${skill.title}. ${stringResource(R.string.guia_ai_eli5_hint)}", PromptMode.Eli5, "guia ${skill.slug}")
+                state.ask("${skill.title}. $eli5Hint", PromptMode.Eli5, "guia ${skill.slug}")
             }) { Text(stringResource(R.string.guia_ai_eli5_button), fontWeight = FontWeight.Bold) }
             TextButton(onClick = {
-                state.ask("${skill.title}. ${stringResource(R.string.guia_ai_full_hint)}", PromptMode.Completo, "guia ${skill.slug}")
+                state.ask("${skill.title}. $fullHint", PromptMode.Completo, "guia ${skill.slug}")
             }) { Text(stringResource(R.string.guia_ask_ai), fontWeight = FontWeight.Bold) }
         }
         BrandCard {

@@ -49,6 +49,7 @@ object AmpereArchive {
     /** Parses the gzip (or plain) status file: `{ publishedAt, points: { "SITE/POINT": { s, f: [{ policy, eur }] } } }`. */
     fun parseStatus(bytes: ByteArray): ArchiveStatus {
         val raw = if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) gunzip(bytes) else bytes
+        require(raw.size <= MAX_ARCHIVE_RAW_BYTES) { "archive status too large" }
         val root = Json.parseToJsonElement(String(raw, Charsets.UTF_8)) as? JsonObject
             ?: throw IllegalArgumentException("archive status is not an object")
         val publishedAt = (root["publishedAt"] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull

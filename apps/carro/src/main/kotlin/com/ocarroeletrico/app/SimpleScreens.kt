@@ -43,7 +43,7 @@ private fun SiteQuote.kwhBilled(): String? = (session?.get("kwhBilled") as? kotl
 
 /** Modo Simples, tab 1: "Precisas de carregar agora?" — one clear answer, no acronyms. */
 @Composable
-fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onOpenStation: (String) -> Unit, onOpenGarage: () -> Unit) {
+fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> Unit, onOpenStation: (String) -> Unit, onOpenGarage: () -> Unit) {
     val lang = state.lang()
     val brand = LocalBrandColors.current
     Column(
@@ -86,8 +86,17 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onOpenStation: (Stri
         if (ranked.isEmpty()) {
             BrandCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(if (state.quoteTried && state.quoteFailed) R.string.error_generic else R.string.simple_no_quote_yet), color = brand.ink)
-                    OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                    when {
+                        !state.quoteTried -> Text(stringResource(R.string.loading), color = brand.ink)
+                        state.quoteFailed -> {
+                            Text(stringResource(R.string.error_generic), color = brand.ink)
+                            Button(onClick = onRetryQuote) { Text(stringResource(R.string.retry)) }
+                        }
+                        else -> {
+                            Text(stringResource(R.string.simple_no_quote_yet), color = brand.ink)
+                            OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                        }
+                    }
                 }
             }
             return@Column
@@ -212,7 +221,7 @@ fun BoaHoraScreen(state: CarroState, onOpenPrecos: () -> Unit) {
     val sub = when (light) {
         Light.Cheap -> stringResource(R.string.simple_hora_sub_cheap)
         Light.Pricey -> stringResource(R.string.simple_hora_sub_pricey)
-        Light.Fair -> stringResource(R.string.simple_hora_sub_cheap)
+        Light.Fair -> stringResource(R.string.simple_hora_sub_fair)
         null -> stringResource(R.string.simple_hora_sub_unknown)
     }
     Column(
@@ -298,32 +307,37 @@ fun DuvidasScreen(state: CarroState, onOpenGuide: (String) -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         MascotBanner(Mascot.Voltaria, stringResource(R.string.duvidas_title), stringResource(R.string.duvidas_sub))
+        // Strings are resolved here, in composable scope: the callbacks are plain lambdas.
+        val q1 = stringResource(R.string.duvida1_q)
+        val q2 = stringResource(R.string.duvida2_q)
+        val q3 = stringResource(R.string.duvida3_q)
+        val readGuide = stringResource(R.string.read_guide)
         DuvidaCard(
             verdict = stringResource(R.string.duvida1_verdict),
-            question = stringResource(R.string.duvida1_q),
+            question = q1,
             answer = stringResource(R.string.duvida1_a),
-            guideLabel = stringResource(R.string.read_guide),
+            guideLabel = readGuide,
             onOpenGuide = { onOpenGuide("carregar-em-casa") },
             aiLabel = stringResource(R.string.ai_carta),
-            onAsk = { state.ask(stringResource(R.string.duvida1_q), PromptMode.Eli5, "carregar em casa, condomínio") },
+            onAsk = { state.ask(q1, PromptMode.Eli5, "carregar em casa, condomínio") },
         )
         DuvidaCard(
             verdict = stringResource(R.string.duvida2_verdict),
-            question = stringResource(R.string.duvida2_q),
+            question = q2,
             answer = stringResource(R.string.duvida2_a),
-            guideLabel = stringResource(R.string.read_guide),
+            guideLabel = readGuide,
             onOpenGuide = { onOpenGuide("carregamento-publico") },
             aiLabel = stringResource(R.string.ai_cartoes),
-            onAsk = { state.ask(stringResource(R.string.duvida2_q), PromptMode.Eli5, "carregar na rua em Portugal") },
+            onAsk = { state.ask(q2, PromptMode.Eli5, "carregar na rua em Portugal") },
         )
         DuvidaCard(
             verdict = stringResource(R.string.duvida3_verdict),
-            question = stringResource(R.string.duvida3_q),
+            question = q3,
             answer = stringResource(R.string.duvida3_a),
-            guideLabel = stringResource(R.string.read_guide),
+            guideLabel = readGuide,
             onOpenGuide = { onOpenGuide("baterias") },
             aiLabel = stringResource(R.string.ai_80),
-            onAsk = { state.ask(stringResource(R.string.duvida3_q), PromptMode.Eli5, "bateria do carro elétrico") },
+            onAsk = { state.ask(q3, PromptMode.Eli5, "bateria do carro elétrico") },
         )
         Spacer(Modifier.height(24.dp))
     }

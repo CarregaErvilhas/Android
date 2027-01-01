@@ -3,18 +3,28 @@ package com.ocarroeletrico.core.voltaria
 import com.ocarroeletrico.core.common.EtagClient
 import java.io.File
 import java.io.IOException
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 
-/** Static weekly bundle on the group's own domain. Only tagged Voltaria releases are published there. */
-const val VOLTARIA_BUNDLE_URL = "https://voltaria.ocarroeletrico.com/voltaria-bundle-v1.json.gz"
+/** Static weekly bundles on the group's own domain, one per app (each app has its own selection). */
+const val VOLTARIA_BUNDLE_BASE_URL = "https://voltaria.ocarroeletrico.com"
 
-/** At most one conditional GET a week. */
+fun voltariaBundleUrl(app: String): String = "$VOLTARIA_BUNDLE_BASE_URL/$app/voltaria-bundle-v1.json.gz"
+
+/** At most one conditional GET a week (a failed attempt counts too, so an offline app does not retry on every open). */
 const val VOLTARIA_REFRESH_MS = 7 * 24 * 3_600_000L
 
 /**
  * The bundle the app reads: the APK's seed on first start, or the newer copy a weekly refresh
- * wrote. A copy with a schema the app does not know is never kept.
+ * wrote. A copy with a schema the app does not know, an incomplete copy, or one built for another
+ * app is never kept.
  */
-class VoltariaStore(private val dir: File, private val seed: ByteArray) {
+class VoltariaStore(
+    private val dir: File,
+    private val seed: ByteArray,
+    private val expectedApp: String? = null,
+) {
     private val bundleFile = File(dir, "voltaria-bundle-v1.json.gz")
     private val metaFile = File(dir, "voltaria-bundle.meta")
 
@@ -33,22 +43,36 @@ class VoltariaStore(private val dir: File, private val seed: ByteArray) {
     val etag: String? get() = readMeta().etag
     val lastCheckedMs: Long get() = readMeta().lastCheckedMs
 
-    /** The stored bundle, falling back to the seed if the stored copy is missing or unreadable. */
+    /**
+     * The stored bundle, falling back to the seed if the stored copy is missing, unreadable or for
+     * another app. When the stored copy is gone, its ETag and check time are cleared too: the next
+     * refresh must be unconditional, or a 304 would keep the seed forever.
+     */
     fun load(): VoltariaBundle {
-        val stored = if (bundleFile.isFile) runCatching { VoltariaBundleReader.read(bundleFile) }.getOrNull() else null
+        val stored = if (bundleFile.isFile) runCatching { VoltariaBundleReader.read(bundleFile, expectedApp) }.getOrNull() else null
         if (stored != null) return stored
         if (bundleFile.isFile) bundleFile.delete()
-        return VoltariaBundleReader.parseGzip(seed)
+        writeMeta(Meta(null, 0L))
+        return VoltariaBundleReader.parseGzip(seed, expectedApp)
     }
 
-    /** Writes a validated bundle atomically: a crash leaves either the old copy or the new one. */
+    /**
+     * Writes a validated bundle atomically. The previous copy is only replaced once the new one is
+     * fully written; if the move fails, the previous copy stays and the temporary file is removed.
+     */
     internal fun save(bytes: ByteArray, etag: String?, checkedAtMs: Long) {
         dir.mkdirs()
         val tmp = File(dir, bundleFile.name + ".tmp")
         tmp.writeBytes(bytes)
-        if (!tmp.renameTo(bundleFile)) {
-            bundleFile.delete()
-            if (!tmp.renameTo(bundleFile)) throw IOException("could not replace the Voltaria bundle")
+        try {
+            try {
+                Files.move(tmp.toPath(), bundleFile.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), bundleFile.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: IOException) {
+            tmp.delete()
+            throw e
         }
         writeMeta(Meta(etag, checkedAtMs))
     }
@@ -68,37 +92,46 @@ sealed class RefreshResult {
 }
 
 /**
- * Weekly ETag refresh of the Voltaria bundle. A new release with `schema: 1` is validated and
- * swapped in atomically; a `schema: 2` (or anything else) is refused and the old copy stays.
+ * Weekly ETag refresh of the app's Voltaria bundle. A new release with `schema: 1` for this app is
+ * validated and swapped in atomically; a `schema: 2`, an incomplete bundle or one built for
+ * another app is refused and the old copy stays. Any attempt, failed or not, counts as the week's
+ * try, so opening the app offline does not hammer the server.
  */
 class VoltariaUpdater(
     private val store: VoltariaStore,
     private val client: EtagClient,
-    private val url: String = VOLTARIA_BUNDLE_URL,
+    private val app: String,
+    private val url: String = voltariaBundleUrl(app),
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     fun refreshIfDue(nowMs: Long = clock()): RefreshResult {
         val last = store.lastCheckedMs
         if (last > 0 && nowMs >= last && nowMs - last < VOLTARIA_REFRESH_MS) return RefreshResult.Skipped
+        fun recordAttempt() = runCatching { store.markChecked(store.etag, nowMs) }
         return try {
             val reply = client.get(url, store.etag, MAX_BUNDLE_GZIP_BYTES)
             if (reply.notModified) {
-                store.markChecked(store.etag, nowMs)
+                recordAttempt()
                 RefreshResult.NotModified
             } else {
-                val bytes = reply.body ?: return RefreshResult.Failed("empty body")
+                val bytes = reply.body ?: run {
+                    recordAttempt()
+                    return RefreshResult.Failed("empty body")
+                }
                 val bundle = try {
-                    VoltariaBundleReader.parseGzip(bytes)
+                    VoltariaBundleReader.parseGzip(bytes, app)
                 } catch (e: UnsupportedSchemaException) {
-                    store.markChecked(store.etag, nowMs)
+                    recordAttempt()
                     return RefreshResult.Refused(e.schema)
                 }
                 store.save(bytes, reply.etag, nowMs)
                 RefreshResult.Updated(bundle)
             }
         } catch (e: IOException) {
+            recordAttempt()
             RefreshResult.Failed(e.message ?: "network error")
         } catch (e: IllegalArgumentException) {
+            recordAttempt()
             RefreshResult.Failed(e.message ?: "invalid bundle")
         }
     }

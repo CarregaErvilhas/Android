@@ -14,7 +14,10 @@ import kotlinx.serialization.json.intOrNull
 /** Postos PT's network model, the same file ohmigo reads: one JSON for the whole country. */
 const val CHARGERS_URL = "https://proximacentauri.ocarroeletrico.com/chargers.json"
 
-/** Postos PT bumped the schema for `hubs` (1 -> 2). Anything else is refused, never misread. */
+/**
+ * Postos PT's schema 1 had an optional top-level `hubs` list; schema 2 is the same file without it
+ * (sites and their points are unchanged). Anything else is refused, never misread.
+ */
 const val MAX_CHARGERS_SCHEMA = 2
 
 class UnsupportedChargersSchemaException(val schema: Int) : Exception("unsupported chargers.json schema $schema")

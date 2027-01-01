@@ -23,6 +23,7 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.ExperimentalMaterial3AdaptiveNavigationSuiteApi
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -87,8 +88,13 @@ fun BrandListDetail(
 ) {
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>()
     LaunchedEffect(detailOpen) {
-        if (detailOpen) navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
-        else if (navigator.canNavigateBack()) navigator.navigateBack()
+        if (detailOpen) {
+            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
+        } else {
+            // PopUntilCurrentDestinationChange, not the default visibility guard: in a two-pane
+            // layout both panes stay visible, and the detail destination must still become List.
+            navigator.navigateBack(BackNavigationBehavior.PopUntilCurrentDestinationChange)
+        }
     }
     BackHandler(enabled = detailOpen) { onBack() }
     ListDetailPaneScaffold(

@@ -57,7 +57,7 @@ data class OmieSnapshot(
 }
 
 /** User settings that are not secrets. The garage and the wallet are encrypted in the vault instead. */
-class AppSettings(context: Context) {
+class AppSettings(private val context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     var mode: AppMode?
@@ -72,9 +72,18 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean("highContrast", false)
         set(value) = prefs.edit().putBoolean("highContrast", value).apply()
 
-    /** BCP 47 tag: "pt-PT" or "en-GB". Null follows the phone. */
+    /**
+     * BCP 47 tag: "pt-PT" or "en-GB". Null follows the phone. From Android 13 the system's
+     * per-app language is authoritative (the person can change it in Android settings too).
+     */
     var language: String?
-        get() = prefs.getString("language", null)
+        get() {
+            if (Build.VERSION.SDK_INT >= 33) {
+                val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
+                if (locales != null && !locales.isEmpty) return locales[0].toLanguageTag()
+            }
+            return prefs.getString("language", null)
+        }
         set(value) = prefs.edit().putString("language", value).apply()
 
     /**
@@ -90,7 +99,7 @@ class AppSettings(context: Context) {
 
     /** Applies the in-app language choice: system per-app locale from Android 13, wrapped context before. */
     fun applyLanguage(context: Context, tag: String?) {
-        language = tag
+        prefs.edit().putString("language", tag).apply()
         if (Build.VERSION.SDK_INT >= 33) {
             val manager = context.getSystemService(LocaleManager::class.java)
             manager.applicationLocales = if (tag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
@@ -114,8 +123,8 @@ class AppGraph(val app: Application) {
     val liveStatus = LiveStatusStore()
 
     private val seed: ByteArray by lazy { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
-    val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed) }
-    val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient) }
+    val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed, expectedApp = APP_ID) }
+    val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient, APP_ID) }
     val directUpdater: DirectUpdater by lazy {
         DirectUpdater(app, "carro", BuildConfig.VERSION_NAME, UpdateSchedule(settings.installedAt(BuildConfig.VERSION_NAME)), etagClient)
     }
@@ -165,39 +174,48 @@ class AppGraph(val app: Application) {
 
     fun loadGarage(): Garage = vault.get("garage")?.let { runCatching { Garage.fromJson(it) }.getOrNull() } ?: Garage()
 
-    fun saveGarage(garage: Garage) {
-        runCatching { vault.put("garage", garage.toJson()) }
-    }
+    /** Returns false when the encrypted write failed; the caller keeps the edit in memory and says so. */
+    fun saveGarage(garage: Garage): Boolean = runCatching { vault.put("garage", garage.toJson()) }.isSuccess
 
     fun loadWallet(): Wallet = vault.get("wallet")?.let { runCatching { Wallet.fromJson(it) }.getOrNull() } ?: Wallet()
 
-    fun saveWallet(wallet: Wallet) {
-        runCatching { vault.put("wallet", wallet.toJson()) }
-    }
+    /** Returns false when the encrypted write failed; the caller keeps the edit in memory and says so. */
+    fun saveWallet(wallet: Wallet): Boolean = runCatching { vault.put("wallet", wallet.toJson()) }.isSuccess
 
     /** Cache sweep on app open (before anything reads the cache). */
     fun sweepCache() = cache.sweep()
 
     companion object {
+        /** The app identity in its Voltaria bundle; a bundle for another app is refused. */
+        const val APP_ID = "carro"
+
         private fun JsonObject.obj(key: String) = this[key] as? JsonObject
         private fun JsonObject.arr(key: String) = this[key] as? JsonArray
         private fun JsonObject.num(key: String) = (this[key] as? JsonPrimitive)?.doubleOrNull
 
-        /** Reads `current.price`, `cards.*.value`, `recent` quarters and futures from the CEME payloads. */
+        /**
+         * Reads `current.price`, `cards.*.value`, `recent` quarters and futures from the CEME payloads.
+         * The `recent` tail holds yesterday and today: rows are kept with their UTC date until the
+         * day is chosen, so yesterday's evening prices never land in today's hourly chart.
+         */
         fun parseOmie(stats: JsonObject, futures: JsonObject?): OmieSnapshot {
             val cards = stats.obj("cards")
-            val recent = stats.arr("recent")?.mapNotNull { e ->
+            data class Row(val date: String, val hour: Int, val price: Double)
+            val rows = stats.arr("recent")?.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val price = o.num("price") ?: return@mapNotNull null
-                val hour = (o["utc"] as? JsonPrimitive)?.contentOrNull?.substringAfter('T')?.substring(0, 2)?.toIntOrNull()
-                    ?: ((o.num("min") ?: 0.0) / 60.0).toInt()
-                hour to price
+                val utc = (o["utc"] as? JsonPrimitive)?.contentOrNull
+                val date = utc?.substringBefore('T') ?: return@mapNotNull null
+                val hour = utc.substringAfter('T').take(2).toIntOrNull() ?: ((o.num("min") ?: 0.0) / 60.0).toInt()
+                Row(date, hour, price)
             }.orEmpty()
-            // The recent tail holds today (and yesterday): keep the last 24 hours, one price per hour (the last quarter).
-            val byHour = LinkedHashMap<Int, Double>()
-            for ((hour, price) in recent.takeLast(96)) byHour[hour] = price
-            val hourly = byHour.entries.sortedBy { it.key }.map { HourPrice(it.key, it.value) }
-            val todayList = hourly.takeLast(24)
+            val todayList = if (rows.isEmpty()) emptyList() else {
+                // One price per hour (the last quarter seen) for the most recent day in the tail.
+                val day = rows.last().date
+                val byHour = LinkedHashMap<Int, Double>()
+                for (row in rows) if (row.date == day) byHour[row.hour] = row.price
+                byHour.entries.sortedBy { it.key }.map { HourPrice(it.key, it.value) }
+            }
             val todayValue = cards?.obj("today")?.num("value") ?: todayList.map { it.price }.takeIf { it.isNotEmpty() }?.average()
             val tomorrow = cards?.obj("tomorrow")?.num("value")
             val dailyFutures = futures?.arr("daily")?.mapNotNull { e ->
@@ -211,9 +229,10 @@ class AppGraph(val app: Application) {
                 today = todayValue,
                 tomorrow = tomorrow,
                 last30 = cards?.obj("last30")?.num("value"),
-                futures = dailyFutures.firstOrNull()?.second ?: tomorrow,
+                // Only a real OMIP future: tomorrow's spot price is a different product.
+                futures = dailyFutures.firstOrNull()?.second,
                 hourlyToday = todayList,
-                hourlyTomorrow = if (tomorrow != null) listOf(HourPrice(12, tomorrow)) else emptyList(),
+                hourlyTomorrow = emptyList(),
             )
         }
     }

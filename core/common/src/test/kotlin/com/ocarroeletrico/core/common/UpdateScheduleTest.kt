@@ -47,4 +47,20 @@ class UpdateScheduleTest {
         assertEquals(installed + 8 * hour, s.nextCheckAt(installed, installed))
         assertEquals(installed + 16 * hour, s.nextCheckAt(installed + 8 * hour, installed + 9 * hour))
     }
+
+    @Test
+    fun nextCheckAtIsAlwaysDueEvenWhenTheIntervalGrows() {
+        val s = UpdateSchedule(installed)
+        // Checked at 47 h (still the 8 h window): last + 8 h is 55 h, but at 55 h the 24 h interval
+        // applies, so the next due time is 47 h + 24 h = 71 h.
+        val last = installed + 47 * hour
+        assertEquals(installed + 71 * hour, s.nextCheckAt(last, last))
+        assertTrue(s.isDue(last, s.nextCheckAt(last, last)))
+        // And the day-5 boundary: checked at day 4 + 20 h, the 24 h interval ends at day 5 + 20 h,
+        // where the 7-day interval applies, so the next due time is day 4 + 20 h + 7 days.
+        val late = installed + 4 * 24 * hour + 20 * hour
+        val next = s.nextCheckAt(late, late)
+        assertTrue(s.isDue(late, next))
+        assertFalse(s.isDue(late, next - 1))
+    }
 }

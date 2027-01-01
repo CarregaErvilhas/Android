@@ -81,7 +81,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text(stringResource(R.string.filter_cheapest)) })
                     FilterChip(selected = filter == "free", onClick = { filter = "free" }, label = { Text(stringResource(R.string.filter_free)) })
                     FilterChip(selected = filter == "dc", onClick = { filter = "dc" }, label = { Text(stringResource(R.string.filter_dc)) })
-                    FilterChip(selected = filter == "quest", onClick = { filter = "quest" }, label = { Text(stringResource(R.string.filter_quest)) })
+                    FilterChip(selected = filter == "quest", onClick = { filter = "quest"; state.requestMissions() }, label = { Text(stringResource(R.string.filter_quest)) })
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
@@ -115,7 +115,8 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     else -> chargers.sites.take(60)
                 }
                 pool = when (filter) {
-                    "free" -> pool.filter { quoteById[it.id]?.status == "available" || quoteById[it.id]?.status == "unknown" }
+                    // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
+                    "free" -> pool.filter { quoteById[it.id]?.status == "available" }
                     "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
                     "quest" -> pool.filter { it.id in missionIds }
                     else -> pool
@@ -342,7 +343,14 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
             }) { Text(stringResource(R.string.ask_ai)) }
         } else {
             val page = state.comments[siteId]
-            if (page == null) {
+            if (page == null && siteId in state.commentErrors) {
+                BrandCard {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(stringResource(R.string.error_generic), color = brand.ink)
+                        OutlinedButton(onClick = { state.retryComments(siteId) }) { Text(stringResource(R.string.retry)) }
+                    }
+                }
+            } else if (page == null) {
                 BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.loading), color = brand.ink) } }
             } else if (page.comments.isEmpty()) {
                 BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.station_comments_none), color = brand.ink) } }

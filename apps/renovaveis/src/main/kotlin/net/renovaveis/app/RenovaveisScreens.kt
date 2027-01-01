@@ -1,5 +1,6 @@
 package net.renovaveis.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -20,10 +21,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -59,6 +63,9 @@ private fun renovaveisGroupLabel(id: String): Int? = when (id) {
 fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, onOpen: (String?) -> Unit) {
     val bundle = state.bundle
     val brand = LocalBrandColors.current
+    // Declared before the detail branch so the search and the chosen group survive opening a guide.
+    var query by rememberSaveable { mutableStateOf("") }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
     if (openGuide != null) {
         val skill = bundle.skill(openGuide)
         if (skill != null) {
@@ -66,8 +73,6 @@ fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, on
             return
         }
     }
-    var query by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf<String?>(null) }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -93,11 +98,12 @@ fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, on
                 FilterChip(selected = group == g.id, onClick = { group = g.id }, label = { Text(label) })
             }
         }
+        val selectedGroup = group
         val results: List<Skill> = if (query.isBlank()) {
-            if (group == null) bundle.groups.flatMap { g -> g.skills.mapNotNull { slug -> bundle.skill(slug) } }.distinctBy { it.slug }
-            else bundle.skillsIn(group)
+            if (selectedGroup == null) bundle.groups.flatMap { g -> g.skills.mapNotNull { slug -> bundle.skill(slug) } }.distinctBy { it.slug }
+            else bundle.skillsIn(selectedGroup)
         } else {
-            VoltariaSearch.search(bundle, query, group, limit = 30).map { it.skill }
+            VoltariaSearch.search(bundle, query, selectedGroup, limit = 30).map { it.skill }
         }
         if (results.isEmpty()) {
             Text(stringResource(R.string.no_results), color = brand.inkMuted)
@@ -119,6 +125,9 @@ fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, on
 @Composable
 private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit) {
     val brand = LocalBrandColors.current
+    BackHandler { onBack() }
+    val eli5Hint = stringResource(R.string.guide_ai_eli5_hint)
+    val fullHint = stringResource(R.string.guide_ai_full_hint)
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -132,12 +141,12 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
         Text(skill.description, style = MaterialTheme.typography.bodyMedium, color = brand.inkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
-                state.aiQuestion = "${skill.title}. ${stringResource(R.string.guide_ai_eli5_hint)}"
+                state.aiQuestion = "${skill.title}. $eli5Hint"
                 state.aiMode = PromptMode.Eli5
                 state.aiOpen = true
             }) { Text(stringResource(R.string.guide_ai_eli5), fontWeight = FontWeight.Bold) }
             TextButton(onClick = {
-                state.aiQuestion = "${skill.title}. ${stringResource(R.string.guide_ai_full_hint)}"
+                state.aiQuestion = "${skill.title}. $fullHint"
                 state.aiMode = PromptMode.Completo
                 state.aiOpen = true
             }) { Text(stringResource(R.string.guide_ai_full), fontWeight = FontWeight.Bold) }
@@ -164,7 +173,14 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
 @Composable
 fun RenovaveisApoios(state: RenovaveisState, lang: String) {
     val brand = LocalBrandColors.current
-    val today = remember { java.time.LocalDate.now().toString() }
+    // The date moves on at midnight: deadline states and ordering follow it.
+    var today by remember { mutableStateOf(java.time.LocalDate.now().toString()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            today = java.time.LocalDate.now().toString()
+        }
+    }
     val entries = state.bundle.incentives.sortedWith(compareBy<Incentive> { if (it.state(today) == "aberto") 0 else 1 }.thenByDescending { it.validFrom ?: "" })
     Column(
         modifier = Modifier

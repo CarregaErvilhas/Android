@@ -132,47 +132,60 @@ data class VoltariaBundle(
     }
 }
 
-/** Reads `voltaria-bundle-v1.json.gz`. Throws [UnsupportedSchemaException] for any schema but 1. */
+/**
+ * Reads `voltaria-bundle-v1.json.gz`. Throws [UnsupportedSchemaException] for any schema but 1,
+ * and [IllegalArgumentException] for an incomplete bundle or one built for another app.
+ */
 object VoltariaBundleReader {
-    fun parseGzip(bytes: ByteArray): VoltariaBundle {
+    fun parseGzip(bytes: ByteArray, expectedApp: String? = null): VoltariaBundle {
         require(bytes.size <= MAX_BUNDLE_GZIP_BYTES) { "bundle too large" }
-        return parseJson(gunzip(bytes))
+        return parseJson(gunzip(bytes), expectedApp)
     }
 
-    fun parseJson(json: String): VoltariaBundle {
+    fun parseJson(json: String, expectedApp: String? = null): VoltariaBundle {
         require(json.length <= MAX_BUNDLE_RAW_BYTES) { "bundle too large" }
         val root = Json.parseToJsonElement(json) as? JsonObject ?: throw IllegalArgumentException("bundle is not an object")
         val schema = root.int("schema") ?: throw IllegalArgumentException("bundle has no schema")
         if (schema != BUNDLE_SCHEMA) throw UnsupportedSchemaException(schema)
+        val app = root.str("app")?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("bundle has no app")
+        require(expectedApp == null || app == expectedApp) { "bundle is for $app, not $expectedApp" }
+        // The schema-1 fields the apps need. A bundle without them is refused, so an empty or
+        // truncated download never replaces a working copy.
+        val skillsArray = root["skills"] as? JsonArray ?: throw IllegalArgumentException("bundle has no skills")
+        require(skillsArray.isNotEmpty()) { "bundle has no skills" }
+        val groupsArray = root["groups"] as? JsonArray ?: throw IllegalArgumentException("bundle has no groups")
+        val incentivesObj = root["incentives"] as? JsonObject ?: throw IllegalArgumentException("bundle has no incentives")
+        require(incentivesObj["entries"] is JsonArray) { "bundle incentives have no entries" }
         val source = (root["source"] as? JsonObject)?.let { BundleSource(it.str("commit").orEmpty(), it.str("date").orEmpty()) } ?: BundleSource("", "")
-        val groups = root.objs("groups").map { g ->
-            Group(g.str("id").orEmpty(), (g["skills"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty())
+        val groups = groupsArray.map { g ->
+            val o = g as? JsonObject ?: throw IllegalArgumentException("bundle group is not an object")
+            Group(o.str("id") ?: throw IllegalArgumentException("bundle group has no id"), (o["skills"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty())
         }
-        val skills = root.objs("skills").mapNotNull { s ->
-            val name = s.str("name") ?: return@mapNotNull null
+        val skills = skillsArray.map { e ->
+            val s = e as? JsonObject ?: throw IllegalArgumentException("bundle skill is not an object")
+            val name = s.str("name")?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("bundle skill has no name")
             Skill(
                 name = name,
                 slug = s.str("slug") ?: name,
                 group = s.str("group").orEmpty(),
                 area = s.str("area").orEmpty(),
-                title = s.str("title") ?: name,
+                title = s.str("title")?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("skill $name has no title"),
                 description = s.str("description").orEmpty(),
-                body = s.str("body").orEmpty(),
+                body = s.str("body")?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("skill $name has no body"),
                 sha256 = s.str("sha256").orEmpty(),
                 files = s.objs("files").map { SkillFile(it.str("path").orEmpty(), it.str("text").orEmpty()) },
             )
         }
-        val incentivesObj = root["incentives"] as? JsonObject
-        val incentives = (incentivesObj?.get("entries") as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::Incentive) }.orEmpty()
+        val incentives = (incentivesObj["entries"] as JsonArray).mapNotNull { (it as? JsonObject)?.let(::Incentive) }
         val vehicles = (root["vehicles"] as? JsonObject)?.let { v ->
             val fields = (v["fields"] as? JsonObject) ?: JsonObject(emptyMap())
             val models = (v["models"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::parseModel) }.orEmpty()
             VehicleCatalogue(fields, models)
         }
-        return VoltariaBundle(schema, root.str("app").orEmpty(), source, groups, skills, incentivesObj?.int("schema") ?: 1, incentives, vehicles)
+        return VoltariaBundle(schema, app, source, groups, skills, incentivesObj.int("schema") ?: 1, incentives, vehicles)
     }
 
-    fun read(file: File): VoltariaBundle = parseGzip(file.readBytes())
+    fun read(file: File, expectedApp: String? = null): VoltariaBundle = parseGzip(file.readBytes(), expectedApp)
 
     private fun parseModel(o: JsonObject): VehicleModel? {
         val brand = o.str("brand") ?: return null

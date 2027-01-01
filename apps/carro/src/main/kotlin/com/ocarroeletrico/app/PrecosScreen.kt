@@ -134,7 +134,9 @@ fun PrecosOmieScreen(state: CarroState) {
                     steps = 64,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val results = state.sim?.data.orEmpty().filter { it.totalEur != null }.sortedBy { it.totalEur }
+                // Only an answer for the amount currently on the slider: never show 10 kWh prices under 75 kWh.
+                val sim = state.sim?.takeIf { it.kwh != null && kotlin.math.abs(it.kwh!! - state.simKwh) < 0.01 }
+                val results = sim?.data.orEmpty().filter { it.totalEur != null }.sortedBy { it.totalEur }
                 if (results.isEmpty()) {
                     Text(stringResource(R.string.simulador_no_data), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 } else {
@@ -178,18 +180,17 @@ fun PrecosOmieScreen(state: CarroState) {
                             checked = card.mine,
                             onCheckedChange = { mine ->
                                 state.wallet.setMine(card.id, mine)
-                                state.saveWallet()
-                                state.wallet = Wallet(state.wallet.all)
+                                state.commitWallet()
                             },
                         )
                         TextButton(onClick = {
                             state.wallet.remove(card.id)
-                            state.saveWallet()
-                            state.wallet = Wallet(state.wallet.all)
+                            state.commitWallet()
                         }) { Text(stringResource(R.string.wallet_remove)) }
                     }
                 }
                 AddCardForm(state)
+                if (state.saveFailed) Text(stringResource(R.string.wallet_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 Text(stringResource(R.string.wallet_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 TextButton(onClick = {
                     state.ask(
@@ -272,8 +273,7 @@ private fun AddCardForm(state: CarroState) {
                             tariffId = tariffId.trim().ifBlank { null },
                         )
                     )
-                    state.saveWallet()
-                    state.wallet = Wallet(state.wallet.all)
+                    state.commitWallet()
                     label = ""
                     tariffId = ""
                 }

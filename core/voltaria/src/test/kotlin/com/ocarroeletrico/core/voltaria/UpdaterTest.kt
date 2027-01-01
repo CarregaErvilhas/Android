@@ -28,8 +28,8 @@ class UpdaterTest {
         return out.toByteArray()
     }
 
-    private fun bundleJson(schema: Int, title: String) =
-        "{\"schema\":$schema,\"app\":\"carro\",\"source\":{\"commit\":\"abc\",\"date\":\"2026-12-31\"},\"groups\":[{\"id\":\"casa\",\"skills\":[\"x\"]}]," +
+    private fun bundleJson(schema: Int, title: String, app: String = "carro") =
+        "{\"schema\":$schema,\"app\":\"$app\",\"source\":{\"commit\":\"abc\",\"date\":\"2026-12-31\"},\"groups\":[{\"id\":\"casa\",\"skills\":[\"x\"]}]," +
             "\"skills\":[{\"name\":\"x\",\"slug\":\"x\",\"group\":\"casa\",\"area\":\"a\",\"title\":\"$title\",\"description\":\"d\",\"body\":\"b\",\"sha256\":\"${"0".repeat(64)}\"}]," +
             "\"incentives\":{\"schema\":2,\"entries\":[]}}"
 
@@ -63,9 +63,9 @@ class UpdaterTest {
         val url = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
 
         val seed = gzip(bundleJson(1, "Semente"))
-        val store = VoltariaStore(dir, seed)
+        val store = VoltariaStore(dir, seed, expectedApp = "carro")
         var now = 1_800_000_000_000L
-        val updater = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), url) { now }
+        val updater = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url) { now }
 
         assertEquals("Semente", store.load().skills.first().title)
 
@@ -92,7 +92,7 @@ class UpdaterTest {
         server!!.stop(0)
         serve("\"v2\"", v2Bad, hits, seenInm)
         val url2 = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
-        val updater2 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), url2) { now }
+        val updater2 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url2) { now }
         now += 8 * 24 * 3_600_000L
         val refused = updater2.refreshIfDue()
         assertTrue(refused is RefreshResult.Refused)
@@ -103,7 +103,7 @@ class UpdaterTest {
         server!!.stop(0)
         serve("\"v3\"", v1New, hits, seenInm)
         val url3 = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
-        val updater3 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), url3) { now }
+        val updater3 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url3) { now }
         now += 8 * 24 * 3_600_000L
         val updated = updater3.refreshIfDue()
         assertTrue(updated is RefreshResult.Updated)
@@ -111,5 +111,38 @@ class UpdaterTest {
         assertEquals("\"v3\"", store.etag)
         // The refused schema never became the stored ETag, so the next request still asked from "v1".
         assertEquals("\"v1\"", seenInm.get())
+    }
+
+    @Test
+    fun failedAttemptCountsAsTheWeeklyTryAndWrongAppIsRefused() {
+        val hits = AtomicInteger()
+        val seenInm = AtomicReference<String?>()
+        serve("\"v1\"", gzip(bundleJson(1, "Primeira")), hits, seenInm)
+        val url = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val store = VoltariaStore(dir, gzip(bundleJson(1, "Semente")), expectedApp = "carro")
+        var now = 1_800_000_000_000L
+        val updater = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url) { now }
+        assertTrue(updater.refreshIfDue() is RefreshResult.Updated)
+        assertEquals("Primeira", store.load().skills.first().title)
+
+        // A bundle built for another app is refused and the working copy stays.
+        server!!.stop(0)
+        serve("\"v2\"", gzip(bundleJson(1, "Outra app", app = "renovaveis")), hits, seenInm)
+        val url2 = "http://127.0.0.1:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+        val updater2 = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url2) { now }
+        now += 8 * 24 * 3_600_000L
+        assertTrue(updater2.refreshIfDue() is RefreshResult.Failed)
+        assertEquals("Primeira", store.load().skills.first().title)
+
+        // The failed attempt still counts as this week's try: opening again the same day skips.
+        assertEquals(RefreshResult.Skipped, updater2.refreshIfDue())
+        assertEquals(now, store.lastCheckedMs)
+
+        // A stored bundle that can no longer be read falls back to the seed and clears the ETag,
+        // so the next refresh is unconditional and repairs it.
+        File(dir, "voltaria-bundle-v1.json.gz").writeBytes(byteArrayOf(1, 2, 3))
+        assertEquals("Semente", store.load().skills.first().title)
+        assertEquals(null, store.etag)
+        assertEquals(0L, store.lastCheckedMs)
     }
 }

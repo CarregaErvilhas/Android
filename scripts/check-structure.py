@@ -11,6 +11,7 @@ import gzip
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,39 +31,102 @@ def fail(message: str):
 
 
 def strip_kotlin(source: str) -> str:
-    """Remove comments and string/char literals, keeping structure for a delimiter check."""
-    out, i, n = [], 0, len(source)
+    """Remove comments, strings and char literals, keeping structure for a delimiter check.
+
+    Handles Kotlin templates (nested strings inside ${...}) and backtick identifiers, which may
+    contain apostrophes and quotes.
+    """
+    out: list[str] = []
+    i, n = 0, len(source)
+
+    def skip_block_comment(i: int) -> int:
+        depth = 1
+        i += 2
+        while i < n and depth:
+            if source.startswith("/*", i):
+                depth += 1
+                i += 2
+            elif source.startswith("*/", i):
+                depth -= 1
+                i += 2
+            else:
+                i += 1
+        return i
+
+    def skip_char(i: int) -> int:
+        i += 1
+        while i < n and source[i] != "'":
+            i += 2 if source[i] == "\\" else 1
+        return i + 1
+
+    def skip_template(i: int) -> int:
+        """i is just after `${`; returns the index after its matching `}`."""
+        depth = 1
+        while i < n and depth:
+            c = source[i]
+            if c == "/" and i + 1 < n and source[i + 1] == "/":
+                j = source.find("\n", i)
+                i = n if j < 0 else j
+            elif c == "/" and i + 1 < n and source[i + 1] == "*":
+                i = skip_block_comment(i)
+            elif source.startswith('"""', i) or c == '"':
+                i = skip_string(i)
+            elif c == "'":
+                i = skip_char(i)
+            elif c == "`":
+                j = source.find("`", i + 1)
+                i = n if j < 0 else j + 1
+            elif c == "{":
+                depth += 1
+                i += 1
+            elif c == "}":
+                depth -= 1
+                i += 1
+            else:
+                i += 1
+        return i
+
+    def skip_string(i: int) -> int:
+        """i is at the opening quote of a normal or raw string; returns the index after it."""
+        if source.startswith('"""', i):
+            i += 3
+            while i < n:
+                if source.startswith("${", i):
+                    i = skip_template(i + 2)
+                elif source.startswith('"""', i):
+                    return i + 3
+                else:
+                    i += 1
+            return n
+        i += 1
+        while i < n:
+            c = source[i]
+            if c == "\\":
+                i += 2
+            elif c == "$" and i + 1 < n and source[i + 1] == "{":
+                i = skip_template(i + 2)
+            elif c == '"':
+                return i + 1
+            else:
+                i += 1
+        return n
+
     while i < n:
         c = source[i]
         if c == "/" and i + 1 < n and source[i + 1] == "/":
             j = source.find("\n", i)
             i = n if j < 0 else j
         elif c == "/" and i + 1 < n and source[i + 1] == "*":
-            depth, i = 1, i + 2
-            while i < n and depth:
-                if source.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif source.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-        elif source.startswith('"""', i):
-            j = source.find('"""', i + 3)
-            i = n if j < 0 else j + 3
-            out.append('""')
-        elif c == '"':
-            i += 1
-            while i < n and source[i] != '"':
-                i += 2 if source[i] == "\\" else 1
-            i += 1
+            i = skip_block_comment(i)
+        elif c == "`":
+            j = source.find("`", i + 1)
+            i = n if j < 0 else j + 1
+            out.append(" ")
+        elif source.startswith('"""', i) or c == '"':
+            i = skip_string(i)
             out.append('""')
         elif c == "'":
-            i += 1
-            while i < n and source[i] != "'":
-                i += 2 if source[i] == "\\" else 1
-            i += 1
+            i = skip_char(i)
             out.append("''")
         else:
             out.append(c)
@@ -170,8 +234,23 @@ def check_apps():
         rules = ROOT / "apps" / app / "src" / "main" / "res" / "xml" / "data_extraction_rules.xml"
         if not rules.is_file():
             fail(f"{app}: missing res/xml/data_extraction_rules.xml")
-        elif "cloud-backup" not in rules.read_text(encoding="utf-8") or "device-transfer" not in rules.read_text(encoding="utf-8"):
-            fail(f"{app}: data_extraction_rules.xml must exclude cloud-backup and device-transfer")
+        else:
+            try:
+                rules_root = ET.parse(rules).getroot()
+            except ET.ParseError as exc:
+                fail(f"{app}: data_extraction_rules.xml is not valid XML ({exc})")
+                rules_root = None
+            if rules_root is not None:
+                domains = {"root", "file", "database", "sharedpref", "external"}
+                for section in ("cloud-backup", "device-transfer"):
+                    node = rules_root.find(section)
+                    if node is None:
+                        fail(f"{app}: data_extraction_rules.xml has no <{section}>")
+                        continue
+                    excluded = {e.get("domain") for e in node.findall("exclude") if e.get("path") in (".", "./")}
+                    missing = sorted(domains - excluded)
+                    if missing:
+                        fail(f"{app}: <{section}> must exclude every data domain (missing: {', '.join(missing)})")
         gradle = (ROOT / "apps" / app / "build.gradle.kts").read_text(encoding="utf-8")
         if f'namespace = "{package}"' not in gradle:
             fail(f"{app}: namespace should be {package}")

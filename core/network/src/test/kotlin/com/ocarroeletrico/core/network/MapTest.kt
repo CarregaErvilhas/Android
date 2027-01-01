@@ -28,9 +28,11 @@ class MapTest {
         assertTrue(tiles.size in 1..4)
         for (t in tiles) assertTrue(t in t.block.tiles)
         assertEquals(64, tiles.first().block.tiles.toSet().size)
-        // The block of the streets grid is the same 15 km cell used for quotes.
+        // The block of the centre tile is the same 15 km cell used for quotes. (A tile near the
+        // edge of the block, reached by the radius, belongs to the neighbouring block.)
         val cell = GridCell15km.of(38.7369, -9.1427)
-        assertTrue(tiles.all { it.block == Block(cell.x, cell.y) })
+        val centreTile = Tile(GridCell15km.tileX(-9.1427), GridCell15km.tileY(38.7369))
+        assertEquals(Block(cell.x, cell.y), centreTile.block)
     }
 
     @Test

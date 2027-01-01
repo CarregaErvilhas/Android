@@ -5,6 +5,8 @@
          location foreground service: the silent trip radar lives in the separate Cabo Solto app. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- Only for the direct APK updater (ui-kit DirectUpdater): Android asks again before installing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Only ACTION_SEND text/plain: the "Perguntar à IA" sheet. No QUERY_ALL_PACKAGES. -->
     <queries>

@@ -59,10 +59,27 @@ object PhotoFile {
         return null
     }
 
-    /** What is needed to show the image the same way: JFIF, the colour profile, Adobe's transform. */
+    private fun isJfif(b: ByteArray, p: Piece) = p.marker == 0xe0 && b.says(p.start + 4, "JFIF\u0000")
+
+    /** A JFIF APP0 without an embedded thumbnail: 18 bytes, length 16, both thumbnail dimensions zero. */
+    private fun jfifClean(b: ByteArray, p: Piece): Boolean =
+        p.end - p.start == 18 && b.u8(p.start + 16) == 0 && b.u8(p.start + 17) == 0
+
+    /** The JFIF APP0 with its thumbnail removed (the thumbnail is a copy of the photo, it must not stay). */
+    private fun cleanJfif(b: ByteArray, p: Piece): ByteArray {
+        val out = ByteArray(18)
+        System.arraycopy(b, p.start, out, 0, 18)
+        out[2] = 0
+        out[3] = 16
+        out[16] = 0
+        out[17] = 0
+        return out
+    }
+
+    /** What is needed to show the image the same way: a thumbnail-free JFIF, the colour profile, Adobe's transform. */
     private fun keeps(b: ByteArray, p: Piece) = when (p.marker) {
         0xfe, in 0xf0..0xfd -> false
-        0xe0 -> b.says(p.start + 4, "JFIF\u0000")
+        0xe0 -> isJfif(b, p) && jfifClean(b, p)
         0xe2 -> b.says(p.start + 4, "ICC_PROFILE\u0000")
         0xee -> b.says(p.start + 4, "Adobe\u0000")
         in 0xe0..0xef -> false
@@ -71,17 +88,23 @@ object PhotoFile {
 
     /**
      * The JPEG without metadata and without anything after its end, such as the second image of an
-     * Ultra HDR photo, which would show what was blurred in the first. Null when it isn't one.
+     * Ultra HDR photo or a JFIF thumbnail, which would show what was blurred in the first. Null
+     * when it isn't one.
      */
     fun strip(b: ByteArray): ByteArray? {
         val (all, _) = pieces(b) ?: return null
         return ByteArrayOutputStream(b.size).apply {
             write(b, 0, 2)
-            for (p in all) if (keeps(b, p)) write(b, p.start, p.end - p.start)
+            for (p in all) {
+                when {
+                    isJfif(b, p) && !jfifClean(b, p) -> write(cleanJfif(b, p))
+                    keeps(b, p) -> write(b, p.start, p.end - p.start)
+                }
+            }
         }.toByteArray()
     }
 
-    /** No metadata anywhere, and nothing after the end. What the server checks too. */
+    /** No metadata anywhere, no thumbnail and nothing after the end. What the server checks too. */
     fun isClean(b: ByteArray): Boolean {
         val (all, end) = pieces(b) ?: return false
         return end == b.size && all.all { keeps(b, it) }

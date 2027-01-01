@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -27,7 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +47,8 @@ enum class AppMode { Simple, Complete }
 @Composable
 fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
     val brand = LocalBrandColors.current
-    var chosen by remember { mutableStateOf(AppMode.Simple) }
+    // Saveable: rotating the phone on the first screen keeps the mode the person picked.
+    var chosen by rememberSaveable { mutableStateOf(AppMode.Simple) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -174,9 +176,16 @@ fun ProfileSheetContent(
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        // The whole row is the switch for TalkBack: the label names it, and the child switch
+        // passes clicks up (onCheckedChange = null) so the label is tappable too.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .toggleable(value = highContrast, role = Role.Switch, onValueChange = onHighContrastChange),
+        ) {
             Text(stringResource(R.string.uikit_high_contrast), style = MaterialTheme.typography.titleMedium, color = brand.ink, modifier = Modifier.weight(1f))
-            Switch(checked = highContrast, onCheckedChange = onHighContrastChange)
+            Switch(checked = highContrast, onCheckedChange = null)
         }
 
         Text(stringResource(R.string.uikit_language), style = MaterialTheme.typography.titleMedium, color = brand.ink)

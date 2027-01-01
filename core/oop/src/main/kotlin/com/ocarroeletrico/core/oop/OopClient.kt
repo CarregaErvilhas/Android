@@ -84,7 +84,7 @@ class OopClient(
 
     /** The `#CaçaAosPostos` list of missions, read with [readMissions]. */
     fun missionsJson(): String {
-        val reply = transport.get(MISSIONS_URL)
+        val reply = transport.get("$baseUrl/api/v1/missions")
         if (reply.status != 200) throw OopException.Http(reply.status, errorCode(reply))
         return reply.text
     }

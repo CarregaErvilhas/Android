@@ -20,7 +20,7 @@ class SearchTest {
     fun normalizeStripsAccentsAndCase() {
         assertEquals("eletrico", VoltariaSearch.normalize("Elétrico"))
         assertEquals("paineis solares", VoltariaSearch.normalize("  Painéis   SOLARES "))
-        assertEquals("instalacao eletrica", VoltariaSearch.normalize("Instalação Eléctrica"))
+        assertEquals("instalacao electrica", VoltariaSearch.normalize("Instalação Eléctrica"))
         assertEquals("acao", VoltariaSearch.normalize("ação"))
     }
 

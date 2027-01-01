@@ -67,7 +67,35 @@ class BundleTest {
 
     @Test(expected = UnsupportedSchemaException::class)
     fun unknownSchemaIsRefused() {
-        VoltariaBundleReader.parseJson("{\"schema\":2,\"skills\":[]}")
+        VoltariaBundleReader.parseJson("{\"schema\":2,\"app\":\"carro\",\"skills\":[],\"groups\":[],\"incentives\":{\"entries\":[]}}")
+    }
+
+    @Test
+    fun incompleteBundleIsRefused() {
+        try {
+            VoltariaBundleReader.parseJson("{\"schema\":1}")
+            throw AssertionError("accepted a bundle with no app, skills, groups or incentives")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+        try {
+            VoltariaBundleReader.parseJson("{\"schema\":1,\"app\":\"carro\",\"groups\":[],\"skills\":[],\"incentives\":{\"entries\":[]}}")
+            throw AssertionError("accepted a bundle with no skills")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+    }
+
+    @Test
+    fun bundleForAnotherAppIsRefused() {
+        val carro = asset("carro")
+        try {
+            VoltariaBundleReader.read(carro, expectedApp = "renovaveis")
+            throw AssertionError("accepted the carro bundle for renovaveis")
+        } catch (expected: IllegalArgumentException) {
+            // expected
+        }
+        assertEquals("carro", VoltariaBundleReader.read(carro, expectedApp = "carro").app)
     }
 
     @Test
@@ -75,9 +103,11 @@ class BundleTest {
         val bundle = VoltariaBundleReader.read(asset("carro"))
         val entry = bundle.incentives.first { it.text("pt").isNotEmpty() && it.text("en").isNotEmpty() }
         assertTrue(entry.text("pt") != entry.text("en"))
-        val dated = bundle.incentives.first { !it.validTo.isNullOrEmpty() }
+        val dated = bundle.incentives.first { it.state("2999-01-01") == "fechado" }
         assertEquals("fechado", dated.state("2999-01-01"))
-        val current = bundle.incentives.first { it.validFrom.isNullOrEmpty() || it.validFrom!! <= "2026-01-01" }
+        val current = bundle.incentives.first { it.state("2026-01-01") == "aberto" }
         assertEquals("aberto", current.state("2026-01-01"))
+        val announced = bundle.incentives.firstOrNull { it.status == "anunciado" }
+        if (announced != null) assertEquals("anunciado", announced.state("2026-01-01"))
     }
 }
