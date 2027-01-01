@@ -1,6 +1,7 @@
 package com.ocarroeletrico.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -179,6 +180,7 @@ private fun lastKnown(context: Context, maxAgeMs: Long = LOCATION_MAX_AGE_MS, no
  * One foreground location fix from the platform (no Play Services), with the permission already
  * granted. Used when the cached position is missing or too old.
  */
+@SuppressLint("MissingPermission") // guarded by hasLocation() just below
 private fun requestFreshLocation(context: Context, onResult: (Point?) -> Unit) {
     if (!hasLocation(context)) {
         onResult(null)
