@@ -15,6 +15,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 | Path | What |
 | --- | --- |
 | `brand/` | Submodule `CarregaErvilhas/Brand`: guides, mascots (`grupo/*.svg`), `group.json`, Nunito. |
+| `voltaria/` | Submodule `CarregaErvilhas/voltaria` at the commit the bundle seeds are built from; Dependabot bumps both submodules weekly. |
 | `core/common` | Plain Kotlin. `CacheJanitor` (cache TTLs), `UpdateSchedule` (check only on open: 8 h → 24 h → 7 days cap), `PowSolver` (SHA-256 micro-PoW), HTTP with ETag, `AgentPrompts` (AI apps and ELI5/Completo prompts). |
 | `core/voltaria` | Plain Kotlin. Reads `voltaria-bundle-v1.json.gz`, accent-insensitive search, weekly ETag refresh refusing unknown `schema`. |
 | `core/network` | Plain Kotlin. `chargers.json` (`SCHEMA` checked), AmpereArchive live status, FNV-1a 32 shards mod 256, `GridCell15km` (canonical `site_ids` batch per cell, never sorted by distance), `BaseMap` and `Streets` (PMTiles 15 km blocks). |
@@ -22,7 +23,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 | `core/oop` | Plain Kotlin. olh'o'posto station detail and comments loaded only on open, `#CaçaAosPostos` missions, photo cleaning (`PhotoFile`, `Mosaic`, `Sending`, `Answering`). |
 | `ui-kit` | Compose Material 3 Adaptive: theme (system/light/dark + high contrast), Nunito, the 9 mascots as vectors 56–76 dp, swipeable vehicle chip, `NavigationSuiteScaffold` + `ListDetailPaneScaffold`, `KeystoreVault` (StrongBox → TEE), `AgentLauncherSheet`, `DirectUpdater`. |
 | `apps/*` | The three apps. |
-| `scripts/` | `build-voltaria-bundle.py`, `check-wrapper.sh`, `check-structure.py`. |
+| `scripts/` | `build-voltaria-bundle.py` (builds the seed from `voltaria/`), `check-wrapper.sh`, `check-structure.py`. |
 
 ## Decisions
 
@@ -36,7 +37,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 - **Two modes.** Modo Simples (ELI5: Carregar, Boa Hora?, Dúvidas) and Modo Completo (Postos, Preços & OMIE, Guias & Lei, Comunidade), chosen on first start and switchable without a two-line top bar.
 - **Accessibility first.** Colour never alone (icon + shape + text), high contrast mode, 48 dp targets, `fontScale` up to 200%, TalkBack `customActions` on the vehicle chip, reduced motion respected.
 - **Languages: `pt-PT` and `en-GB`,** written in each language, chosen per app with Android's per-app language (`locales_config.xml`).
-- **Content ships inside the APK.** `assets/voltaria-bundle-v1.json.gz` is built from `Voltaria` at build time. Weekly ETag refresh from `voltaria.ocarroeletrico.com/<app>/voltaria-bundle-v1.json.gz` (`carro` and `renovaveis` have separate selections and the app refuses a bundle for another app); a future `schema: 2` is ignored in safety.
+- **Content ships inside the APK.** `assets/voltaria-bundle-v1.json.gz` is built by `scripts/build-voltaria-bundle.py` from the `voltaria/` submodule at the commit this repository pins (Dependabot bumps it weekly like `brand/`); CI checks the seeds against that commit. Weekly ETag refresh from `voltaria.ocarroeletrico.com/<app>/voltaria-bundle-v1.json.gz` (`carro` and `renovaveis` have separate selections and the app refuses a bundle for another app); a future `schema: 2` is ignored in safety.
 
 ## Build and test
 

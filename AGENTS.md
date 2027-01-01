@@ -7,6 +7,7 @@ Monorepo for the group's Android apps: **O Carro Elétrico** (`apps/carro`), **C
 | Path | What |
 | --- | --- |
 | `brand/` | Submodule of `CarregaErvilhas/Brand`: guides (`VOZ.md`, `DESIGN.md`, `MASCOTES.md`, `NOMES.md`), mascots (`grupo/*.svg`), `group.json`, Nunito. Never edit here; move the submodule pointer. |
+| `voltaria/` | Submodule of `CarregaErvilhas/voltaria` at the commit the bundle seeds are built from; Dependabot bumps it and `brand/` weekly. |
 | `core/common/` | Plain Kotlin. `CacheJanitor` (TTLs), `UpdateSchedule`, `PowSolver`, HTTP with ETag, `AgentPrompts`. |
 | `core/voltaria/` | Plain Kotlin. Reader, accent-insensitive search and weekly ETag update of `voltaria-bundle-v1.json.gz`. |
 | `core/network/` | Plain Kotlin. `chargers.json`, AmpereArchive live status, FNV-1a shards, `GridCell15km`, `BaseMap`, `Streets`. |

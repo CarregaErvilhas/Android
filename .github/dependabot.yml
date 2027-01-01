@@ -15,7 +15,8 @@ updates:
     commit-message:
       prefix: "deps"
 
-  # Group brand kit (brand/): proposes the newest vX.Y.Z release tag.
+  # brand/ (group kit) and voltaria/ (skills and knowledge the bundle is built from):
+  # proposes the newest release tag of each.
   - package-ecosystem: "gitsubmodule"
     directory: "/"
     schedule:
