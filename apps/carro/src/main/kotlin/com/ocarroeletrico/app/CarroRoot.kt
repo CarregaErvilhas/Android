@@ -164,6 +164,7 @@ private fun hasLocation(context: Context): Boolean =
  * The newest cached position across Android's own providers, ignoring fixes older than
  * [maxAgeMs]. Never stored, never sent. Null when there is no fresh enough fix.
  */
+@SuppressLint("MissingPermission") // guarded by hasLocation() just below
 private fun lastKnown(context: Context, maxAgeMs: Long = LOCATION_MAX_AGE_MS, now: Long = System.currentTimeMillis()): Point? {
     if (!hasLocation(context)) return null
     val manager = context.getSystemService(LocationManager::class.java) ?: return null
