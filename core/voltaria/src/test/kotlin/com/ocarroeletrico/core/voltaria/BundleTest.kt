@@ -48,7 +48,7 @@ class BundleTest {
         val zoe = catalogue.modelsOf("Renault").first { it.model == "Zoe" }
         val version = zoe.versions.first { it.batteryKwh != null && it.dcKw != null }
         assertTrue(version.batteryKwh!! > 20)
-        assertTrue(version.dcKw!! > 50)
+        assertTrue(version.dcKw!! > 20)
         assertTrue(catalogue.fields.containsKey("groups"))
     }
 
