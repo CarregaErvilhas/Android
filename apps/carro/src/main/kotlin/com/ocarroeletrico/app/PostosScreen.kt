@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -56,66 +58,34 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     var filter by remember { mutableStateOf("all") }
     val selectedId = state.selectedStationId
 
+    val chargers = state.chargers
+    val searchIndex = remember(chargers) {
+        chargers?.sites?.associate { site ->
+            site.id to VoltariaSearch.normalize(listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" "))
+        }.orEmpty()
+    }
+
     BrandListDetail(
         detailOpen = selectedId != null,
         onBack = { state.selectedStationId = null },
         modifier = Modifier.fillMaxSize(),
         list = {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                MascotBanner(Mascot.Nap, stringResource(R.string.postos_banner_who), stringResource(R.string.postos_banner_line))
-                SectionHeading(stringResource(R.string.postos_title), stringResource(R.string.map_caption))
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text(stringResource(R.string.postos_search)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text(stringResource(R.string.filter_cheapest)) })
-                    FilterChip(selected = filter == "free", onClick = { filter = "free" }, label = { Text(stringResource(R.string.filter_free)) })
-                    FilterChip(selected = filter == "dc", onClick = { filter = "dc" }, label = { Text(stringResource(R.string.filter_dc)) })
-                    FilterChip(selected = filter == "quest", onClick = { filter = "quest"; state.requestMissions() }, label = { Text(stringResource(R.string.filter_quest)) })
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
-                    if (state.position == null) {
-                        Text(stringResource(R.string.location_denied), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.inkMuted)
-                    }
-                }
+            val quoteById = state.quote?.sites?.associateBy { it.siteId }.orEmpty()
+            val position = state.position
+            val cell = position?.let { GridCell15km.of(it) }
+            val missionIds = state.missions.orEmpty().map { it.id }.toSet()
+            val tokens = VoltariaSearch.tokens(query)
 
-                val chargers = state.chargers
-                if (chargers == null) {
-                    BrandCard {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(stringResource(if (state.chargersTried) R.string.postos_offline else R.string.postos_loading), color = LocalBrandColors.current.ink)
-                            if (state.chargersTried) {
-                                OutlinedButton(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
-                            }
-                        }
-                    }
-                    return@Column
-                }
-
-                val quoteById = state.quote?.sites?.associateBy { it.siteId }.orEmpty()
-                val position = state.position
-                val cell = position?.let { GridCell15km.of(it) }
-                val missionIds = state.missions.orEmpty().map { it.id }.toSet()
-                val tokens = VoltariaSearch.tokens(query)
-
+            val sorted: List<ChargerSite> = if (chargers == null) {
+                emptyList()
+            } else {
                 var pool: List<ChargerSite> = when {
                     tokens.isNotEmpty() -> chargers.sites.filter { site ->
-                        val haystack = VoltariaSearch.normalize(listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" "))
+                        val haystack = searchIndex[site.id].orEmpty()
                         tokens.all { haystack.contains(it) }
                     }
                     cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
-                    else -> chargers.sites.take(60)
+                    else -> chargers.sites
                 }
                 pool = when (filter) {
                     // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
@@ -124,7 +94,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     "quest" -> pool.filter { it.id in missionIds }
                     else -> pool
                 }
-                val sorted = when (filter) {
+                when (filter) {
                     "cheapest", "all" -> pool.sortedWith(
                         compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
                             .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
@@ -135,19 +105,66 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                             .thenBy { it.id }
                     )
                 }
+            }
 
-                if (sorted.isEmpty()) {
-                    BrandCard {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(
-                                stringResource(if (tokens.isNotEmpty()) R.string.station_no_results else R.string.station_cell_empty),
-                                color = LocalBrandColors.current.ink,
-                            )
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item(key = "header") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        MascotBanner(Mascot.Nap, stringResource(R.string.postos_banner_who), stringResource(R.string.postos_banner_line))
+                        SectionHeading(stringResource(R.string.postos_title), stringResource(R.string.map_caption))
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = { query = it },
+                            placeholder = { Text(stringResource(R.string.postos_search)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text(stringResource(R.string.filter_cheapest)) })
+                            FilterChip(selected = filter == "free", onClick = { filter = "free" }, label = { Text(stringResource(R.string.filter_free)) })
+                            FilterChip(selected = filter == "dc", onClick = { filter = "dc" }, label = { Text(stringResource(R.string.filter_dc)) })
+                            FilterChip(selected = filter == "quest", onClick = { filter = "quest"; state.requestMissions() }, label = { Text(stringResource(R.string.filter_quest)) })
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                            if (state.position == null) {
+                                Text(stringResource(R.string.location_denied), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.inkMuted)
+                            }
+                        }
+                    }
+                }
+                if (chargers == null) {
+                    item(key = "offline") {
+                        BrandCard {
+                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(if (state.chargersTried) R.string.postos_offline else R.string.postos_loading), color = LocalBrandColors.current.ink)
+                                if (state.chargersTried) {
+                                    OutlinedButton(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
+                                }
+                            }
+                        }
+                    }
+                } else if (sorted.isEmpty()) {
+                    item(key = "empty") {
+                        BrandCard {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(
+                                    stringResource(if (tokens.isNotEmpty()) R.string.station_no_results else R.string.station_cell_empty),
+                                    color = LocalBrandColors.current.ink,
+                                )
+                            }
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.postos_count, sorted.size), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
-                    for (site in sorted.take(50)) {
+                    item(key = "count") {
+                        Text(stringResource(R.string.postos_count, sorted.size), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
+                    }
+                    items(items = sorted, key = { it.id }) { site ->
                         StationRow(
                             site = site,
                             siteQuote = quoteById[site.id],
@@ -160,7 +177,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         )
                     }
                 }
-                Spacer(Modifier.height(24.dp))
+                item(key = "footer") { Spacer(Modifier.height(24.dp)) }
             }
         },
         detail = {
@@ -305,7 +322,9 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
                                 )
                             }
                         }
-                        Text(formatEur(siteQuote.best!!.total ?: 0.0, lang), style = MaterialTheme.typography.headlineMedium, color = brand.ink)
+                        siteQuote.best?.total?.let { bestTotal ->
+                            Text(formatEur(bestTotal, lang), style = MaterialTheme.typography.headlineMedium, color = brand.ink)
+                        }
                         val minutes = (siteQuote.session?.get("minutes") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()?.roundToInt()
                         val kwh = (siteQuote.session?.get("kwhBilled") as? kotlinx.serialization.json.JsonPrimitive)?.content
                         if (minutes != null && kwh != null) {

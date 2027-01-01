@@ -167,12 +167,19 @@ object VoltariaBundleReader {
         val skillsArray = root["skills"] as? JsonArray ?: throw IllegalArgumentException("bundle has no skills")
         require(skillsArray.isNotEmpty()) { "bundle has no skills" }
         val groupsArray = root["groups"] as? JsonArray ?: throw IllegalArgumentException("bundle has no groups")
+        require(groupsArray.isNotEmpty()) { "bundle has no groups" }
         val incentivesObj = root["incentives"] as? JsonObject ?: throw IllegalArgumentException("bundle has no incentives")
-        require(incentivesObj["entries"] is JsonArray) { "bundle incentives have no entries" }
+        val incentiveSchema = incentivesObj.int("schema") ?: 1
+        require(incentiveSchema in 1..2) { "unsupported incentives schema $incentiveSchema" }
+        val incentivesArray = incentivesObj["entries"] as? JsonArray ?: throw IllegalArgumentException("bundle incentives have no entries")
+        require(incentivesArray.isNotEmpty()) { "bundle incentives are empty" }
         val source = (root["source"] as? JsonObject)?.let { BundleSource(it.str("commit").orEmpty(), it.str("date").orEmpty()) } ?: BundleSource("", "")
         val groups = groupsArray.map { g ->
             val o = g as? JsonObject ?: throw IllegalArgumentException("bundle group is not an object")
-            Group(o.str("id") ?: throw IllegalArgumentException("bundle group has no id"), (o["skills"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty())
+            val id = o.str("id")?.takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("bundle group has no id")
+            val refs = (o["skills"] as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }.orEmpty()
+            require(refs.isNotEmpty()) { "bundle group $id has no skills" }
+            Group(id, refs)
         }
         val skills = skillsArray.map { e ->
             val s = e as? JsonObject ?: throw IllegalArgumentException("bundle skill is not an object")
@@ -189,13 +196,21 @@ object VoltariaBundleReader {
                 files = s.objs("files").map { SkillFile(it.str("path").orEmpty(), it.str("text").orEmpty()) },
             )
         }
-        val incentives = (incentivesObj["entries"] as JsonArray).mapNotNull { (it as? JsonObject)?.let(::Incentive) }
+        val slugSet = skills.map { it.slug }.toSet()
+        require(slugSet.size == skills.size) { "duplicate skill slug in bundle" }
+        for (g in groups) {
+            for (slug in g.skills) require(slug in slugSet) { "group ${g.id} references unknown skill $slug" }
+        }
+        val incentives = incentivesArray.mapNotNull { (it as? JsonObject)?.let(::Incentive) }
+        require(incentives.isNotEmpty()) { "bundle incentives are empty" }
         val vehicles = (root["vehicles"] as? JsonObject)?.let { v ->
             val fields = (v["fields"] as? JsonObject) ?: JsonObject(emptyMap())
             val models = (v["models"] as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(::parseModel) }.orEmpty()
             VehicleCatalogue(fields, models)
         }
-        return VoltariaBundle(schema, app, source, groups, skills, incentivesObj.int("schema") ?: 1, incentives, vehicles)
+        if (app == "carro") require(vehicles != null && vehicles.models.isNotEmpty()) { "carro bundle must carry vehicle models" }
+        if (app == "renovaveis") require(vehicles == null) { "renovaveis bundle must not carry vehicles" }
+        return VoltariaBundle(schema, app, source, groups, skills, incentiveSchema, incentives, vehicles)
     }
 
     fun read(file: File, expectedApp: String? = null): VoltariaBundle = parseGzip(file.readBytes(), expectedApp)

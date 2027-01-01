@@ -226,7 +226,14 @@ class OhmigoClient(
         val challengeObj = Json.parseToJsonElement(challengeReply.text) as? JsonObject ?: throw OhmigoException.Protocol("challenge is not an object")
         val challenge = challengeObj.str("challenge") ?: throw OhmigoException.Protocol("challenge missing")
         val difficulty = challengeObj.int("difficulty") ?: throw OhmigoException.Protocol("difficulty missing")
-        val nonce = PowSolver.solve(challenge, difficulty)
+        if (challenge.length !in 1..PowSolver.MAX_CHALLENGE_LENGTH || difficulty !in 0..PowSolver.MAX_DIFFICULTY) {
+            throw OhmigoException.Protocol("challenge parameters out of bounds")
+        }
+        val nonce = try {
+            PowSolver.solve(challenge, difficulty)
+        } catch (e: RuntimeException) {
+            throw OhmigoException.Protocol(e.message ?: "proof of work failed")
+        }
         val body = buildJsonObject { put("challenge", challenge); put("nonce", nonce) }.toString()
         val reply = transport.post("$baseUrl/api/v1/session", body.toByteArray(Charsets.UTF_8))
         if (reply.status != 200) throw OhmigoException.Http(reply.status, errorCode(reply))

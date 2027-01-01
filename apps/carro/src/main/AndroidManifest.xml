@@ -36,5 +36,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Android's installer answers here for the direct APK updater (scoped to carro; removed in v2 play flavor). -->
+        <receiver
+            android:name="com.ocarroeletrico.uikit.InstallReceiver"
+            android:exported="false" />
     </application>
 </manifest>

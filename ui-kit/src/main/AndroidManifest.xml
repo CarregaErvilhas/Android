@@ -1,9 +1,2 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Android's installer answers here for the direct APK updater (isolated for the v2 play flavor). -->
-    <application>
-        <receiver
-            android:name="com.ocarroeletrico.uikit.InstallReceiver"
-            android:exported="false" />
-    </application>
-</manifest>
+<manifest />

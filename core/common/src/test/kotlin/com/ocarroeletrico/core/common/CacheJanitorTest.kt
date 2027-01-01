@@ -106,7 +106,12 @@ class CacheJanitorTest {
         assertFalse(CacheJanitor.looksLikePosition("site:GLP-MOBI-LSB-00105"))
         assertFalse(CacheJanitor.looksLikePosition("tile:11:1000:700"))
         assertFalse(CacheJanitor.looksLikePosition("status:PT"))
+        assertFalse(CacheJanitor.looksLikePosition("quote:123,456"))
+        assertFalse(CacheJanitor.looksLikePosition("live:12/34"))
         assertTrue(CacheJanitor.looksLikePosition("38.757183,-9.175313"))
+        assertTrue(CacheJanitor.looksLikePosition("38.75:-9.17"))
+        assertTrue(CacheJanitor.looksLikePosition("38.75_-9.17"))
+        assertTrue(CacheJanitor.looksLikePosition("lat38.75"))
         assertTrue(CacheJanitor.looksLikePosition("lat=38.757"))
         assertTrue(CacheJanitor.looksLikePosition("gps:foo"))
     }

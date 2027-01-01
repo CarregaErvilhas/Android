@@ -204,7 +204,8 @@
     <string name="comunidade_photo_clean">Photo clean: no EXIF, no Ultra HDR, nothing after the end of the image.</string>
     <string name="comunidade_photo_dirty">This photo still carries metadata and must be cleaned before sending.</string>
     <string name="comunidade_photo_clean_btn">Clean the photo</string>
-    <string name="comunidade_photo_ready">Metadata check passed. Continue on olh\'o\'posto in the browser to upload the photo and blur faces and number plates.</string>
+    <string name="comunidade_photo_ready">This photo already has no EXIF or Ultra HDR metadata. Continue on olh\'o\'posto in the browser to upload and blur faces and number plates.</string>
+    <string name="comunidade_photo_saved">Clean copy saved to Pictures/OCarroEletrico/%1$s. Pick this clean file on olh\'o\'posto to upload and blur faces and number plates.</string>
     <string name="comunidade_photo_continue">Continue on olh\'o\'posto</string>
     <string name="comunidade_photo_not_jpeg">Only JPEG photos can be cleaned here. Choose a JPEG, or upload another format directly on olh\'o\'posto.</string>
     <string name="comunidade_photo_unreadable">Could not read this photo.</string>

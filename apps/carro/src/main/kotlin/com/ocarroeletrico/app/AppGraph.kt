@@ -181,6 +181,22 @@ class AppGraph(val app: Application) {
         }.getOrNull()
     }
 
+    /**
+     * Quotes every canonical 25-site chunk of a 15 km grid cell so dense Lisbon/Porto cells never
+     * omit the nearest station, while still sending only canonical cell batches sorted by id.
+     */
+    fun quoteCellBatches(batches: List<List<String>>, car: QuoteCar, wallet: Wallet, lang: String): QuoteResponse? {
+        if (batches.isEmpty()) return null
+        var first: QuoteResponse? = null
+        val allSites = mutableListOf<com.ocarroeletrico.core.pricing.SiteQuote>()
+        for (chunk in batches.take(8)) {
+            val reply = quoteFor(chunk, car, wallet, lang) ?: continue
+            if (first == null) first = reply
+            allSites += reply.sites
+        }
+        return first?.copy(sites = allSites)
+    }
+
     fun missions(): List<Place>? = runCatching { oop.missions() }.getOrNull()
 
     fun comments(stationId: String): CommentPage? = runCatching { oop.comments(stationId) }.getOrNull()

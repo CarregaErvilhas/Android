@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.LocationManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -65,6 +66,7 @@ import com.ocarroeletrico.uikit.Mascot
 import com.ocarroeletrico.uikit.ModeOnboarding
 import com.ocarroeletrico.uikit.NavDest
 import com.ocarroeletrico.uikit.ProfileSheetContent
+import com.ocarroeletrico.uikit.VehicleChipItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -260,12 +262,12 @@ private data class DiskState(
     val update: AppUpdate,
 )
 
-/** Identity of a quote request: keyed on the canonical 15 km cell batch so GPS jitter never refetches. */
+/** Identity of a quote request: keyed on the canonical 15 km cell batches so GPS jitter never refetches. */
 private fun quoteKeyOf(pos: Point?, vehicle: Vehicle?, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
     if (pos == null || vehicle == null || chargers == null) return null
-    val batch = GridCell15km.batchFor(chargers.sites, pos.lat, pos.lon)
+    val cell = GridCell15km.of(pos)
     return listOf(
-        batch.joinToString(","), vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
+        cell.x, cell.y, chargers.sites.size, vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
         vehicle.acKw, vehicle.dcKw, vehicle.volts, vehicle.connectors, vehicle.curve, wallet.myTariffIds(), lang,
     ).joinToString("|")
 }
@@ -293,6 +295,7 @@ fun CarroRoot(graph: AppGraph) {
         val brand = LocalBrandColors.current
         val mode = state.mode ?: AppMode.Simple
         var tab by rememberSaveable { mutableStateOf(if (mode == AppMode.Simple) "carregar" else "postos") }
+        var drillOrigin by rememberSaveable { mutableStateOf<String?>(null) }
         var sheet by remember { mutableStateOf<String?>(null) }
         var showAbout by rememberSaveable { mutableStateOf(false) }
 
@@ -349,7 +352,6 @@ fun CarroRoot(graph: AppGraph) {
                     }
                     runCatching { graph.directUpdater.checkOnOpen() }.getOrNull()?.let { state.update = it }
                 }
-                if (state.position == null) lastKnown(context)?.let { state.position = it }
             }
         }
 
@@ -401,15 +403,15 @@ fun CarroRoot(graph: AppGraph) {
                 state.quoteFailed = false
             }
             if (pos == null || chargers == null || vehicle == null) return@LaunchedEffect
-            val batch = GridCell15km.batchFor(chargers.sites, pos.lat, pos.lon)
-            if (batch.isEmpty()) {
+            val batches = GridCell15km.batchesFor(chargers.sites, pos.lat, pos.lon)
+            if (batches.isEmpty()) {
                 state.quote = null
                 state.quoteTried = true
                 state.quoteFailed = false
                 return@LaunchedEffect
             }
             val result = withContext(Dispatchers.IO) {
-                runCatching { graph.quoteFor(batch, vehicle.quoteCar(), state.wallet, lang) }.getOrNull()
+                runCatching { graph.quoteCellBatches(batches, vehicle.quoteCar(), state.wallet, lang) }.getOrNull()
             }
             if (state.quoteKey != key) return@LaunchedEffect
             state.quote = result
@@ -477,20 +479,34 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         val defaultAiQuestion = stringResource(defaultQuestionRes(tab))
+        val defaultCarName = stringResource(com.ocarroeletrico.uikit.R.string.uikit_vehicle_default)
+        val vehicleChips = state.garage.all.map { VehicleChipItem(it.id, it.displayName(defaultCarName), "${it.startPct}→${it.targetPct}%") }
+
+        BackHandler(enabled = showAbout) { showAbout = false }
+        BackHandler(enabled = !showAbout && mode == AppMode.Simple && drillOrigin != null) {
+            tab = drillOrigin ?: "carregar"
+            drillOrigin = null
+            state.selectedStationId = null
+            state.openGuideSlug = null
+        }
 
         if (showAbout) {
-            AboutScreen(
-                lang = lang,
-                version = BuildConfig.VERSION_NAME,
-                onBack = { showAbout = false },
-                onOpenUrl = { url -> AgentIntents.openWeb(context, url) },
-            )
+            Box(Modifier.fillMaxSize().background(brand.appBackground).safeDrawingPadding()) {
+                AboutScreen(
+                    lang = lang,
+                    version = BuildConfig.VERSION_NAME,
+                    onBack = { showAbout = false },
+                    onOpenUrl = { url -> AgentIntents.openWeb(context, url) },
+                )
+            }
         } else {
+            val activeNavId = if (mode == AppMode.Simple && drillOrigin != null) drillOrigin!! else tab
             BrandNavigationSuite(
                 destinations = destinations,
-                currentId = tab,
+                currentId = activeNavId,
                 onSelect = { next ->
                     tab = next
+                    drillOrigin = null
                     state.openGuideSlug = null
                     if (next != "postos") state.selectedStationId = null
                 },
@@ -503,7 +519,7 @@ fun CarroRoot(graph: AppGraph) {
                         mascot = Mascot.Carro,
                         askAiLabel = stringResource(R.string.ask_ai),
                         onAskAi = { state.ask(defaultAiQuestion, state.aiMode, null) },
-                        vehicles = state.garage.all,
+                        vehicles = vehicleChips,
                         selectedVehicleId = state.garage.selectedId,
                         onSelectVehicle = { id -> if (state.garage.select(id)) state.commitGarage() },
                         onOpenGarage = { sheet = "garage" },
@@ -516,11 +532,16 @@ fun CarroRoot(graph: AppGraph) {
                                 state,
                                 onLocate = ::locate,
                                 onRetryQuote = { state.retryQuote() },
-                                onOpenStation = { id -> state.selectedStationId = id; state.stationTab = "precos"; tab = "postos" },
+                                onOpenStation = { id ->
+                                    drillOrigin = "carregar"
+                                    state.selectedStationId = id
+                                    state.stationTab = "precos"
+                                    tab = "postos"
+                                },
                                 onOpenGarage = { sheet = "garage" },
                             )
-                            "boa_hora" -> BoaHoraScreen(state, onOpenPrecos = { tab = "precos" })
-                            "duvidas" -> DuvidasScreen(state, onOpenGuide = { slug -> tab = "guias"; state.openGuideSlug = slug })
+                            "boa_hora" -> BoaHoraScreen(state, onOpenPrecos = { drillOrigin = "boa_hora"; tab = "precos" })
+                            "duvidas" -> DuvidasScreen(state, onOpenGuide = { slug -> drillOrigin = "duvidas"; tab = "guias"; state.openGuideSlug = slug })
                             "postos" -> PostosScreen(state, onLocate = ::locate)
                             "precos" -> PrecosOmieScreen(state)
                             "guias" -> GuiasScreen(state, lang)
@@ -535,7 +556,10 @@ fun CarroRoot(graph: AppGraph) {
         val updateVersion = state.update.version
         if (updateVersion != null && !state.update.later && !showAbout) {
             AlertDialog(
-                onDismissRequest = { },
+                onDismissRequest = {
+                    graph.directUpdater.later(true)
+                    state.update = graph.directUpdater.state
+                },
                 title = { Text(stringResource(R.string.update_available, updateVersion)) },
                 text = { Text(stringResource(if (state.update.failed) R.string.update_failed else R.string.app_subtitle)) },
                 confirmButton = {
@@ -563,6 +587,7 @@ fun CarroRoot(graph: AppGraph) {
                         state.mode = chosen
                         graph.settings.mode = chosen
                         tab = if (chosen == AppMode.Simple) "carregar" else "postos"
+                        drillOrigin = null
                         state.openGuideSlug = null
                         state.selectedStationId = null
                     },

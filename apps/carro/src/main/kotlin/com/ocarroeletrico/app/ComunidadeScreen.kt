@@ -1,9 +1,13 @@
 package com.ocarroeletrico.app
 
+import android.content.ContentValues
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -152,6 +156,7 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
     var bytes by remember { mutableStateOf<ByteArray?>(null) }
     var meta by remember { mutableStateOf<PhotoMeta?>(null) }
     var clean by remember { mutableStateOf<Boolean?>(null) }
+    var savedName by remember { mutableStateOf<String?>(null) }
     var failed by remember { mutableStateOf(false) }
     var unsupported by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { picked -> uri = picked }
@@ -162,6 +167,7 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
         bytes = null
         meta = null
         clean = null
+        savedName = null
         failed = false
         unsupported = false
         val data = withContext(Dispatchers.IO) {
@@ -220,15 +226,18 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
                         val selectedUri = uri
                         scope.launch {
                             val orientation = meta?.orientation ?: 1
-                            val stripped = withContext(Dispatchers.IO) {
+                            val result = withContext(Dispatchers.IO) {
                                 val normalized = if (orientation != 1) applyOrientation(current, orientation) else current
-                                normalized?.let(PhotoFile::strip)
+                                val stripped = normalized?.let(PhotoFile::strip) ?: return@withContext null
+                                val saved = saveCleanJpeg(context, stripped)
+                                stripped to saved
                             }
                             if (uri != selectedUri) return@launch
-                            if (stripped != null) {
-                                bytes = stripped
-                                meta = PhotoFile.read(stripped)
-                                clean = PhotoFile.isClean(stripped)
+                            if (result != null) {
+                                bytes = result.first
+                                meta = PhotoFile.read(result.first)
+                                clean = PhotoFile.isClean(result.first)
+                                savedName = result.second
                             } else {
                                 failed = true
                             }
@@ -238,7 +247,9 @@ fun PhotoSheet(state: CarroState, onOpenUrl: (String) -> Unit) {
                 ) { Text(stringResource(R.string.comunidade_photo_clean_btn)) }
             }
             if (clean == true) {
-                Text(stringResource(R.string.comunidade_photo_ready), style = MaterialTheme.typography.bodyMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                val readyText = savedName?.let { stringResource(R.string.comunidade_photo_saved, it) }
+                    ?: stringResource(R.string.comunidade_photo_ready)
+                Text(readyText, style = MaterialTheme.typography.bodyMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
                 Button(
                     onClick = { onOpenUrl("$OOP_BASE_URL/" + if (state.lang() == "en") "en/upload" else "enviar") },
                     modifier = Modifier.fillMaxWidth(),
@@ -298,3 +309,25 @@ private fun applyOrientation(jpeg: ByteArray, orientation: Int): ByteArray? = tr
 } catch (_: OutOfMemoryError) {
     null
 }
+
+/** Writes the cleaned EXIF-free JPEG to Pictures/OCarroEletrico via MediaStore (no storage permission on API 29+). */
+private fun saveCleanJpeg(context: Context, jpeg: ByteArray): String? = runCatching {
+    val fileName = "olhoposto-clean-${System.currentTimeMillis()}.jpg"
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+        put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/OCarroEletrico")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return null
+    try {
+        resolver.openOutputStream(uri)?.use { it.write(jpeg) } ?: return null
+        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+        resolver.update(uri, done, null, null)
+        fileName
+    } catch (e: Throwable) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
+}.getOrNull()

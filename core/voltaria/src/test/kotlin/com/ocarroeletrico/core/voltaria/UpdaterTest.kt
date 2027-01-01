@@ -28,10 +28,14 @@ class UpdaterTest {
         return out.toByteArray()
     }
 
-    private fun bundleJson(schema: Int, title: String, app: String = "carro") =
-        "{\"schema\":$schema,\"app\":\"$app\",\"source\":{\"commit\":\"abc\",\"date\":\"2026-12-31\"},\"groups\":[{\"id\":\"casa\",\"skills\":[\"x\"]}]," +
+    private fun bundleJson(schema: Int, title: String, app: String = "carro", date: String = "2026-12-31"): String {
+        val vehicles = if (app == "carro") {
+            ",\"vehicles\":{\"fields\":{},\"models\":[{\"brand\":\"Test\",\"model\":\"EV\",\"category\":\"M1\",\"versions\":[{\"id\":\"v1\",\"name\":\"Base\",\"market\":\"PT\",\"battery\":{\"usableKwh\":50}}]}]}"
+        } else ""
+        return "{\"schema\":$schema,\"app\":\"$app\",\"source\":{\"commit\":\"abc\",\"date\":\"$date\"},\"groups\":[{\"id\":\"casa\",\"skills\":[\"x\"]}]," +
             "\"skills\":[{\"name\":\"x\",\"slug\":\"x\",\"group\":\"casa\",\"area\":\"a\",\"title\":\"$title\",\"description\":\"d\",\"body\":\"b\",\"sha256\":\"${"0".repeat(64)}\"}]," +
-            "\"incentives\":{\"schema\":2,\"entries\":[]}}"
+            "\"incentives\":{\"schema\":2,\"entries\":[{\"id\":\"i1\",\"text\":{\"pt\":\"Apoio\",\"en\":\"Grant\"}}]}$vehicles}"
+    }
 
     private fun serve(etag: String, body: ByteArray, hits: AtomicInteger, seenInm: AtomicReference<String?>) {
         server = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {

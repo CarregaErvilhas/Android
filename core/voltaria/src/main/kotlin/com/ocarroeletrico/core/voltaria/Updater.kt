@@ -130,6 +130,11 @@ class VoltariaUpdater(
                     recordAttempt()
                     return RefreshResult.Refused(e.schema)
                 }
+                val currentDate = runCatching { store.load().source.date }.getOrDefault("")
+                if (isIsoDate(currentDate) && isIsoDate(bundle.source.date) && bundle.source.date < currentDate) {
+                    recordAttempt()
+                    return RefreshResult.Failed("older bundle (${bundle.source.date} < $currentDate)")
+                }
                 store.save(bytes, reply.etag, nowMs)
                 RefreshResult.Updated(bundle)
             }
@@ -141,4 +146,6 @@ class VoltariaUpdater(
             RefreshResult.Failed(e.message ?: "invalid bundle")
         }
     }
+
+    private fun isIsoDate(s: String): Boolean = s.length == 10 && s[4] == '-' && s[7] == '-'
 }

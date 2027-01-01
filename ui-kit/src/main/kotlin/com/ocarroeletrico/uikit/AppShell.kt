@@ -38,7 +38,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ocarroeletrico.core.pricing.Vehicle
 
 /** One bottom-bar / rail destination: an id, a visible label and a monochrome icon drawable. */
 data class NavDest(val id: String, val label: String, val icon: Int)
@@ -123,7 +122,7 @@ fun BrandTopBar(
     mascot: Mascot,
     askAiLabel: String,
     onAskAi: () -> Unit,
-    vehicles: List<Vehicle>,
+    vehicles: List<VehicleChipItem>,
     selectedVehicleId: String?,
     onSelectVehicle: (String) -> Unit,
     onOpenGarage: () -> Unit,

@@ -204,7 +204,8 @@
     <string name="comunidade_photo_clean">Foto limpa: sem EXIF, sem Ultra HDR, nada depois do fim da imagem.</string>
     <string name="comunidade_photo_dirty">Esta foto ainda traz metadados e tem de ser limpa antes do envio.</string>
     <string name="comunidade_photo_clean_btn">Limpar a foto</string>
-    <string name="comunidade_photo_ready">Verificação de metadados concluída. Continua no olh\'o\'posto no navegador para enviar a foto e desfocar caras e matrículas.</string>
+    <string name="comunidade_photo_ready">Esta foto já não tem metadados EXIF nem Ultra HDR. Continua no olh\'o\'posto no navegador para enviar e desfocar caras e matrículas.</string>
+    <string name="comunidade_photo_saved">Cópia limpa guardada em Imagens/OCarroEletrico/%1$s. Escolhe este ficheiro limpo no olh\'o\'posto para enviar e desfocar caras e matrículas.</string>
     <string name="comunidade_photo_continue">Continuar no olh\'o\'posto</string>
     <string name="comunidade_photo_not_jpeg">Só fotos JPEG podem ser limpas aqui. Escolhe um JPEG, ou envia outro formato diretamente no olh\'o\'posto.</string>
     <string name="comunidade_photo_unreadable">Não foi possível ler esta foto.</string>

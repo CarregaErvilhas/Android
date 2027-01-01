@@ -6,8 +6,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.int
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.intOrNull
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -54,18 +55,28 @@ class BaseMap(val towns: List<Town>, val roads: List<Road>) {
 
     companion object {
         fun parse(json: String): BaseMap {
-            val o = Json.parseToJsonElement(json) as JsonObject
-            return BaseMap(
-                (o.getValue("places") as JsonArray).map {
-                    val (name, lon, lat, rank) = (it as JsonArray).map { v -> v as JsonPrimitive }
-                    Town(name.content, lat.double, lon.double, rank.int)
-                },
-                (o.getValue("roads") as JsonArray).mapNotNull {
-                    val (rank, line) = it as JsonArray
-                    val points = (line as JsonArray).map { v -> (v as JsonPrimitive).double }.toDoubleArray()
-                    if (points.size < 4 || points.size % 2 != 0) null else Road((rank as JsonPrimitive).int, points)
-                },
-            )
+            val o = Json.parseToJsonElement(json) as? JsonObject ?: throw IllegalArgumentException("basemap is not an object")
+            val placesArr = o["places"] as? JsonArray ?: throw IllegalArgumentException("basemap has no places")
+            val roadsArr = o["roads"] as? JsonArray ?: throw IllegalArgumentException("basemap has no roads")
+            val towns = placesArr.mapNotNull { entry ->
+                val row = entry as? JsonArray ?: return@mapNotNull null
+                if (row.size < 4) return@mapNotNull null
+                val name = (row[0] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                val lon = (row[1] as? JsonPrimitive)?.doubleOrNull?.takeIf { it in -180.0..180.0 } ?: return@mapNotNull null
+                val lat = (row[2] as? JsonPrimitive)?.doubleOrNull?.takeIf { it in -90.0..90.0 } ?: return@mapNotNull null
+                val rank = (row[3] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+                Town(name, lat, lon, rank)
+            }
+            val roads = roadsArr.mapNotNull { entry ->
+                val row = entry as? JsonArray ?: return@mapNotNull null
+                if (row.size < 2) return@mapNotNull null
+                val rank = (row[0] as? JsonPrimitive)?.intOrNull ?: return@mapNotNull null
+                val line = row[1] as? JsonArray ?: return@mapNotNull null
+                val coords = line.mapNotNull { (it as? JsonPrimitive)?.doubleOrNull?.takeIf { v -> v.isFinite() } }
+                if (coords.size != line.size || coords.size < 4 || coords.size % 2 != 0) return@mapNotNull null
+                Road(rank, coords.toDoubleArray())
+            }
+            return BaseMap(towns, roads)
         }
     }
 }

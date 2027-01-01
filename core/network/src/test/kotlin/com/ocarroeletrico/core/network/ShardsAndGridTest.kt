@@ -15,7 +15,7 @@ class ShardsAndGridTest {
         assertEquals("07", Shards.shardOf("EZC-AMD-00051"))
         assertEquals("5d", Shards.shardOf("MOBI-AMD-00001"))
         assertEquals("29", Shards.shardOf("á"))
-        assertEquals("https://postos.ocarroeletrico.com/data/sites/07.json.gz", Shards.url("EZC-AMD-00051"))
+        assertEquals("https://proximacentauri.ocarroeletrico.com/data/sites/07.json.gz", Shards.url("EZC-AMD-00051"))
     }
 
     @Test
@@ -63,5 +63,16 @@ class ShardsAndGridTest {
         } catch (expected: IllegalArgumentException) {
             // expected
         }
+    }
+
+    @Test
+    fun batchesChunkDenseCellAndDeduplicateIds() {
+        val lisbon = GridCell15km.of(38.7369, -9.1427)
+        val duplicated = (1..60).map { site("SITE-%03d".format(it), 38.75, -9.15) } +
+            listOf(site("SITE-001", 38.75, -9.15), site("SITE-060", 38.75, -9.15))
+        val chunks = GridCell15km.batches(duplicated.reversed(), lisbon)
+        assertEquals(3, chunks.size)
+        assertEquals(listOf(25, 25, 10), chunks.map { it.size })
+        assertEquals((1..60).map { "SITE-%03d".format(it) }, chunks.flatten())
     }
 }

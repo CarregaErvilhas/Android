@@ -24,6 +24,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = 1
 FILENAME = "voltaria-bundle-v1.json.gz"
+MAX_GZIP_BYTES = 2 * 1024 * 1024
+MAX_RAW_BYTES = 16 * 1024 * 1024
 
 # Where each app's seed lives, relative to the repo root.
 OUTPUTS = {
@@ -126,12 +128,24 @@ def frontmatter(text: str):
     return fields, body
 
 
-def skill_files(name: str, skill_dir: Path):
+def check_within(path: Path, root: Path):
+    """Refuse symlinks pointing outside the Voltaria checkout."""
+    resolved_root = root.resolve()
+    resolved = path.resolve()
+    try:
+        resolved.relative_to(resolved_root)
+    except ValueError as exc:
+        raise SystemExit(f"path escapes Voltaria tree: {path} -> {resolved}") from exc
+    return resolved
+
+
+def skill_files(name: str, skill_dir: Path, voltaria: Path):
     """Extra markdown beside SKILL.md (catalogo-ev has index.md and marcas/*.md)."""
     extras = []
     for path in sorted(skill_dir.rglob("*.md")):
         if path.name == "SKILL.md":
             continue
+        check_within(path, voltaria)
         rel = path.relative_to(skill_dir).as_posix()
         extras.append({"path": rel, "text": path.read_text(encoding="utf-8")})
     return extras
@@ -140,6 +154,7 @@ def skill_files(name: str, skill_dir: Path):
 def read_skills(voltaria: Path, groups):
     paths = {}
     for p in sorted((voltaria / "skills").glob("**/SKILL.md")):
+        check_within(p, voltaria)
         name = p.parent.name
         if name in paths:
             raise SystemExit(f"two skills named {name!r} in Voltaria")
@@ -164,7 +179,7 @@ def read_skills(voltaria: Path, groups):
                 "body": body.strip() + "\n",
                 "sha256": hashlib.sha256(raw.encode("utf-8")).hexdigest(),
             }
-            extras = skill_files(slug, path.parent)
+            extras = skill_files(slug, path.parent, voltaria)
             if extras:
                 entry["files"] = extras
             skills.append(entry)
@@ -172,17 +187,19 @@ def read_skills(voltaria: Path, groups):
 
 
 def read_incentives(voltaria: Path):
-    data = json.loads((voltaria / "knowledge" / "incentives.json").read_text(encoding="utf-8"))
-    if "entries" not in data or not isinstance(data["entries"], list):
+    inc_path = check_within(voltaria / "knowledge" / "incentives.json", voltaria)
+    data = json.loads(inc_path.read_text(encoding="utf-8"))
+    if "entries" not in data or not isinstance(data["entries"], list) or not data["entries"]:
         raise SystemExit("incentives.json has no entries")
     return {"schema": data.get("schema", 1), "entries": data["entries"]}
 
 
 def read_vehicles(voltaria: Path):
-    root = voltaria / "knowledge" / "vehicles"
-    fields = json.loads((root / "fields.json").read_text(encoding="utf-8"))
+    root = check_within(voltaria / "knowledge" / "vehicles", voltaria)
+    fields = json.loads(check_within(root / "fields.json", voltaria).read_text(encoding="utf-8"))
     models = []
     for path in sorted(root.glob("*/*.json")):
+        check_within(path, voltaria)
         data = json.loads(path.read_text(encoding="utf-8"))
         if "brand" not in data or "model" not in data or "versions" not in data:
             raise SystemExit(f"unexpected vehicle file {path}")
@@ -190,18 +207,25 @@ def read_vehicles(voltaria: Path):
     return {"fields": fields, "models": models}
 
 
-def git_info(voltaria: Path):
+def git_info(voltaria: Path, allow_dirty: bool = False):
     def run(*args):
         try:
             return subprocess.run(["git", "-C", str(voltaria), *args], check=True, capture_output=True, text=True).stdout.strip()
         except (OSError, subprocess.CalledProcessError):
             return ""
+    toplevel = run("rev-parse", "--show-toplevel")
+    if toplevel and Path(toplevel).resolve() != voltaria.resolve():
+        raise SystemExit(f"{voltaria} is not a git repository root (git resolved parent {toplevel})")
+    if toplevel and not allow_dirty:
+        status = run("status", "--porcelain")
+        if status:
+            raise SystemExit(f"Voltaria checkout at {voltaria} has uncommitted changes (pass --allow-dirty to override)")
     return {"commit": run("rev-parse", "HEAD"), "date": run("log", "-1", "--format=%cs")}
 
 
-def build_bundle(voltaria: Path, app: str):
+def build_bundle(voltaria: Path, app: str, allow_dirty: bool = False):
     groups = app_groups(app)
-    source = git_info(voltaria)
+    source = git_info(voltaria, allow_dirty=allow_dirty)
     bundle = {
         "schema": SCHEMA,
         "app": app,
@@ -216,21 +240,27 @@ def build_bundle(voltaria: Path, app: str):
 
 
 def encode(bundle):
-    raw = json.dumps(bundle, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    raw = json.dumps(bundle, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    if len(raw) > MAX_RAW_BYTES:
+        raise SystemExit(f"bundle raw size {len(raw)} exceeds {MAX_RAW_BYTES} bytes")
     buf = io.BytesIO()
     with gzip.GzipFile(filename="", mode="wb", compresslevel=9, fileobj=buf, mtime=0) as gz:
         gz.write(raw)
-    return buf.getvalue(), len(raw)
+    gz_bytes = buf.getvalue()
+    if len(gz_bytes) > MAX_GZIP_BYTES:
+        raise SystemExit(f"bundle gzip size {len(gz_bytes)} exceeds {MAX_GZIP_BYTES} bytes")
+    return gz_bytes, len(raw)
 
 
 def find_voltaria(explicit):
     if explicit:
         return Path(explicit).resolve()
+    # Prefer the pinned voltaria/ submodule in this repository over any sibling checkout.
     candidates = [
+        ROOT / "voltaria",
         ROOT.parent / "voltaria",
         ROOT.parent.parent / "voltaria",
         ROOT.parent.parent.parent / "_OCE" / "voltaria",
-        ROOT / "voltaria",
     ]
     for c in candidates:
         if (c / "skills").is_dir():
@@ -243,6 +273,7 @@ def main(argv=None):
     ap.add_argument("--voltaria", help="path to a Voltaria checkout")
     ap.add_argument("--only", choices=sorted(OUTPUTS), help="build one app's seed")
     ap.add_argument("--check", action="store_true", help="fail if a committed seed differs")
+    ap.add_argument("--allow-dirty", action="store_true", help="allow building from a Voltaria checkout with uncommitted edits")
     args = ap.parse_args(argv)
 
     voltaria = find_voltaria(args.voltaria)
@@ -251,7 +282,7 @@ def main(argv=None):
     apps = [args.only] if args.only else ["carro", "renovaveis"]
     stale = False
     for app in apps:
-        bundle = build_bundle(voltaria, app)
+        bundle = build_bundle(voltaria, app, allow_dirty=args.allow_dirty)
         data, raw_len = encode(bundle)
         out = OUTPUTS[app]
         if args.check:

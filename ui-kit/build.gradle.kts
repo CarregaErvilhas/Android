@@ -20,8 +20,6 @@ android {
 
 dependencies {
     api(project(":core:common"))
-    // VehicleChip and BrandTopBar expose core.pricing.Vehicle in their public API.
-    api(project(":core:pricing"))
     implementation(platform(libs.compose.bom))
     api(libs.compose.ui)
     api(libs.compose.material3)

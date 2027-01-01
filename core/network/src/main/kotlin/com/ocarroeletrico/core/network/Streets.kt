@@ -26,6 +26,8 @@ private const val ZOOM = 14
 private const val BLOCK_ZOOM = 11
 private const val PER_BLOCK = 1 shl (ZOOM - BLOCK_ZOOM)
 private const val MAX_BYTES = 8 shl 20
+private const val MAX_FEATURES = 20_000
+private const val MAX_POINTS = 50_000
 
 /** A square of the map about 2 km wide, as the file has them. */
 data class Tile(val x: Int, val y: Int) {
@@ -109,8 +111,9 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
                     5 -> extent = p.varint().toInt()
                 }
             }
-            if (name != "roads" && name != "water") return
-            for (feature in features) {
+            if ((name != "roads" && name != "water") || extent <= 0) return
+            var pointsTotal = 0
+            for (feature in features.take(MAX_FEATURES)) {
                 var type = 0
                 val tagsBuf = ByteArrayOutputStream()
                 val shapeBuf = ByteArrayOutputStream()
@@ -124,12 +127,29 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
                 val tags = tagsBuf.toByteArray()
                 val shape = shapeBuf.toByteArray()
                 if (name == "water") {
-                    if (type == 3) water += lines(tile, shape, extent)
+                    if (type == 3) {
+                        val poly = lines(tile, shape, extent, MAX_POINTS - pointsTotal)
+                        pointsTotal += poly.sumOf { it.size / 2 }
+                        water += poly
+                    }
                 } else if (type == 2) {
-                    val about = Proto(tags).run { buildMap { while (more) put(keys[varint().toInt()], values[varint().toInt()]) } }
+                    val about = Proto(tags).run {
+                        buildMap {
+                            while (more) {
+                                val ki = varint().toInt()
+                                if (!more) break
+                                val vi = varint().toInt()
+                                val k = keys.getOrNull(ki) ?: continue
+                                put(k, values.getOrNull(vi))
+                            }
+                        }
+                    }
                     val rank = rank(about["kind"], about["kind_detail"])?.takeIf { small || it < 4 } ?: continue
-                    lines(tile, shape, extent).filter { it.size >= 4 }.mapTo(roads) { Road(rank, it, about["name"]) }
+                    val poly = lines(tile, shape, extent, MAX_POINTS - pointsTotal)
+                    pointsTotal += poly.sumOf { it.size / 2 }
+                    poly.filter { it.size >= 4 }.mapTo(roads) { Road(rank, it, about["name"]) }
                 }
+                if (pointsTotal >= MAX_POINTS) break
             }
         }
 
@@ -142,26 +162,31 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
             else -> null
         }
 
-        private fun lines(tile: Tile, shape: ByteArray, extent: Int): List<DoubleArray> {
+        private fun lines(tile: Tile, shape: ByteArray, extent: Int, maxPoints: Int = MAX_POINTS): List<DoubleArray> {
+            if (extent <= 0 || maxPoints <= 0) return emptyList()
             val n = (1 shl ZOOM).toDouble()
             fun lat(y: Int) = Math.toDegrees(atan(sinh(PI * (1 - 2 * y / n))))
             val (north, south) = lat(tile.y) to lat(tile.y + 1)
             val out = mutableListOf<DoubleArray>()
             var line = mutableListOf<Double>()
+            var count = 0
             fun end() { if (line.isNotEmpty()) out += line.toDoubleArray(); line = mutableListOf() }
             var x = 0
             var y = 0
             val p = Proto(shape)
-            while (p.more) {
+            while (p.more && count < maxPoints) {
                 val command = p.varint().toInt()
                 if (command and 7 == 7) continue
                 if (command and 7 == 1) end()
-                repeat(command shr 3) {
+                val steps = command ushr 3
+                for (s in 0 until steps) {
+                    if (count >= maxPoints) break
                     x += p.signed()
                     y += p.signed()
                     line += (tile.x + x.toDouble() / extent) / n * 360 - 180
                     // Straight between the tile's edges: over 2 km that is right to a few centimetres.
                     line += north + (south - north) * y / extent
+                    count++
                 }
             }
             end()
@@ -174,37 +199,47 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
          * the header, the index and, nearly always, one more request.
          */
         fun download(block: Block, read: (from: Long, length: Int) -> ByteArray): ByteArray {
-            val header = Proto(read(0, 127))
+            fun readExact(from: Long, length: Int): ByteArray {
+                if (from < 0 || length < 0 || length > MAX_BYTES) throw IOException("Bad range: $from+$length")
+                val bytes = read(from, length)
+                if (bytes.size != length) throw IOException("Short read: ${bytes.size} of $length")
+                return bytes
+            }
+            val header = Proto(readExact(0, 127))
             fun long(at: Int) = (7 downTo 0).fold(0L) { n, i -> n shl 8 or (header.data[at + i].toLong() and 0xff) }
             // PMTiles 3, with its index and its tiles in gzip.
             if (String(header.data, 0, 7) != "PMTiles" || header.data[7].toInt() != 3 || header.data[97].toInt() != 2 || header.data[98].toInt() != 2) throw IOException("Not the map")
             val leaves = mutableMapOf<Entry, List<Entry>>()
-            val root = index(read(long(8), size(long(16))))
+            val root = index(readExact(long(8), size(long(16))))
             fun find(id: Long): Entry? {
                 var entries = root
                 repeat(4) {
                     val i = entries.binarySearchBy(id) { it.id }.let { if (it < 0) -it - 2 else it }
                     val e = entries.getOrNull(i) ?: return null
                     if (e.run > 0) return e.takeIf { id < it.id + it.run }
-                    entries = leaves.getOrPut(e) { index(read(long(40) + e.from, size(e.length))) }
+                    entries = leaves.getOrPut(e) { index(readExact(long(40) + e.from, size(e.length))) }
                 }
                 return null
             }
             val found = block.tiles.mapNotNull { t -> find(id(t))?.let { t to it } }
-            // One request for what is together.
+            // Fetch the whole block's span in one request so offsets/lengths never reveal which
+            // individual ~2 km tiles exist or were wanted inside the 15 km block.
             val data = mutableMapOf<Long, ByteArray>()
             val pieces = found.map { it.second }.distinctBy { it.from }.sortedBy { it.from }
-            var i = 0
-            var total = 0L
-            while (i < pieces.size) {
-                var j = i
-                while (j + 1 < pieces.size && pieces[j].from + pieces[j].length == pieces[j + 1].from) j++
-                val from = pieces[i].from
-                val length = pieces[j].from + pieces[j].length - from
-                total += length
-                val bytes = read(long(56) + from, size(total).let { length.toInt() })
-                for (k in i..j) data[pieces[k].from] = bytes.copyOfRange((pieces[k].from - from).toInt(), (pieces[k].from - from + pieces[k].length).toInt())
-                i = j + 1
+            if (pieces.isNotEmpty()) {
+                val spanFrom = pieces.first().from
+                val spanEnd = pieces.maxOf { p ->
+                    if (p.from < 0 || p.length < 0 || p.length > MAX_BYTES) throw IOException("Bad tile entry")
+                    p.from + p.length
+                }
+                val spanLen = size(spanEnd - spanFrom)
+                val bytes = readExact(long(56) + spanFrom, spanLen)
+                for (p in pieces) {
+                    val rel = (p.from - spanFrom).toInt()
+                    val end = rel + size(p.length)
+                    if (rel < 0 || end > bytes.size) throw IOException("Tile entry out of span")
+                    data[p.from] = bytes.copyOfRange(rel, end)
+                }
             }
             return ByteArrayOutputStream().also { out ->
                 DataOutputStream(out).run {
@@ -219,7 +254,16 @@ class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
 
         /** The tiles in what [download] gave. */
         fun unpack(bytes: ByteArray): Map<Tile, ByteArray> = DataInputStream(ByteArrayInputStream(bytes)).run {
-            buildMap { while (available() > 0) put(Tile(readInt(), readInt()), ByteArray(size(readInt().toLong())).also(::readFully)) }
+            var total = 0L
+            buildMap {
+                while (available() > 0) {
+                    val tile = Tile(readInt(), readInt())
+                    val len = size(readInt().toLong())
+                    total += len
+                    if (total > MAX_BYTES) throw IOException("Unpacked block too large: $total")
+                    put(tile, ByteArray(len).also(::readFully))
+                }
+            }
         }
 
         private fun size(n: Long) = if (n in 0..MAX_BYTES) n.toInt() else throw IOException("Too big: $n")
@@ -288,8 +332,9 @@ private class Proto(val data: ByteArray) {
         var n = 0L
         var shift = 0
         while (true) {
+            if (at >= data.size || shift >= 64) throw IOException("Truncated varint")
             val b = data[at++].toLong()
-            n = n or (b and 0x7f shl shift)
+            n = n or ((b and 0x7f) shl shift)
             if (b >= 0) return n
             shift += 7
         }
@@ -298,8 +343,10 @@ private class Proto(val data: ByteArray) {
     fun signed() = varint().toInt().let { (it ushr 1) xor -(it and 1) }
 
     fun bytes(): ByteArray {
-        val length = varint().toInt()
-        return data.copyOfRange(at, at + length).also { at += length }
+        val length = varint()
+        if (length < 0 || length > remaining) throw IOException("Truncated bytes: $length")
+        val n = length.toInt()
+        return data.copyOfRange(at, at + n).also { at += n }
     }
 
     fun text() = String(bytes())
@@ -312,9 +359,9 @@ private class Proto(val data: ByteArray) {
             read(key ushr 3, this)
             if (at == start) when (key and 7) {
                 0 -> varint()
-                1 -> at += 8
+                1 -> { if (remaining < 8) throw IOException("Truncated fixed64"); at += 8 }
                 2 -> bytes()
-                5 -> at += 4
+                5 -> { if (remaining < 4) throw IOException("Truncated fixed32"); at += 4 }
                 else -> throw IOException("Not a tile")
             }
         }

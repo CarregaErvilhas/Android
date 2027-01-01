@@ -33,14 +33,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.ocarroeletrico.core.pricing.Vehicle
 import kotlin.math.abs
 
-/** The label of a vehicle in the top bar chip: nickname or catalogue name, and the "% -> %" it uses. */
-fun Vehicle.chipLabel(fallback: String = "Carro"): String = "${displayName(fallback)} · ${startPct}→${targetPct}%"
-
-/** The percentage range of a vehicle, never truncated in the chip. */
-fun Vehicle.chipRange(): String = "${startPct}→${targetPct}%"
+/** UI-only projection of a saved vehicle for the top-bar chip (keeps ui-kit free of core:pricing). */
+data class VehicleChipItem(val id: String, val name: String, val range: String) {
+    fun label(): String = "$name · $range"
+}
 
 /**
  * The vehicle chip in the top bar.
@@ -55,7 +53,7 @@ fun Vehicle.chipRange(): String = "${startPct}→${targetPct}%"
  */
 @Composable
 fun VehicleChip(
-    vehicles: List<Vehicle>,
+    vehicles: List<VehicleChipItem>,
     selectedId: String?,
     onSelect: (String) -> Unit,
     onOpenGarage: () -> Unit,
@@ -71,8 +69,7 @@ fun VehicleChip(
     val nextLabel = stringResource(R.string.uikit_vehicle_next)
     val previousLabel = stringResource(R.string.uikit_vehicle_previous)
     val garageLabel = stringResource(R.string.uikit_open_garage)
-    val defaultVehicleName = stringResource(R.string.uikit_vehicle_default)
-    val label = selected?.chipLabel(defaultVehicleName) ?: stringResource(R.string.uikit_open_garage)
+    val label = selected?.label() ?: garageLabel
     val threshold = 48f
 
     fun step(delta: Int) {
@@ -132,7 +129,7 @@ fun VehicleChip(
                 if (vehicle != null) {
                     // Only the name may be ellipsised; the percentage range always keeps its room.
                     Text(
-                        text = vehicle.displayName(defaultVehicleName),
+                        text = vehicle.name,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = brand.ink,
@@ -141,7 +138,7 @@ fun VehicleChip(
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     Text(
-                        text = " · " + vehicle.chipRange(),
+                        text = " · " + vehicle.range,
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Bold,
                         color = brand.ink,

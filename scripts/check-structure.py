@@ -264,9 +264,7 @@ def check_apps():
             if "location" in manifest.lower():
                 fail("renovaveis: manifest must not mention location")
             gradle = (ROOT / "apps" / app / "build.gradle.kts").read_text(encoding="utf-8")
-            for forbidden in ["litert", ":core:oop", ":core:network", ":ui-kit"]:
-                if forbidden == ":ui-kit":
-                    continue
+            for forbidden in ["litert", ":core:oop", ":core:network", ":core:pricing"]:
                 if forbidden in gradle:
                     fail(f"renovaveis: must not depend on {forbidden}")
             if ":ui-kit" not in gradle:
@@ -299,6 +297,13 @@ def check_ui_kit():
     if not kit.is_dir():
         fail("missing ui-kit module")
         return
+    kit_gradle = (kit / "build.gradle.kts").read_text(encoding="utf-8")
+    for forbidden in [":core:pricing", ":core:network", ":core:oop"]:
+        if forbidden in kit_gradle:
+            fail(f"ui-kit: must not depend on {forbidden} (leaks transitively to renovaveis/cabosolto)")
+    kit_manifest = (kit / "src" / "main" / "AndroidManifest.xml").read_text(encoding="utf-8")
+    if "InstallReceiver" in kit_manifest:
+        fail("ui-kit: InstallReceiver must be declared only in apps that use DirectUpdater, not merged into every APK")
     mascots = ROOT / "brand" / "grupo"
     if mascots.is_dir():
         for svg in sorted(mascots.glob("*.svg")):

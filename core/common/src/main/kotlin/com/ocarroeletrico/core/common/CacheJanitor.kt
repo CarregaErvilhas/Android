@@ -3,7 +3,11 @@ package com.ocarroeletrico.core.common
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
 
 /**
  * How long each kind of cached file may live. Nothing on disk stays forever: on every start
@@ -29,12 +33,18 @@ object CachePolicy {
  * purged). Otherwise the expiry is fixed when the entry is written: reading a live status after
  * 14 minutes does not extend its 15 minutes, and a draft is gone 48 hours after it was written.
  */
-enum class CacheKind(val folder: String, val ttlMs: Long, val maxEntries: Int?, val expiryFromAccess: Boolean = false) {
-    Live("live", CachePolicy.LIVE_MS, null),
-    Quote("quotes", CachePolicy.QUOTE_MS, null),
-    Visited("visited", CachePolicy.VISITED_MS, CachePolicy.VISITED_MAX),
-    Tile("tiles", CachePolicy.TILE_MS, null, expiryFromAccess = true),
-    Draft("drafts", CachePolicy.DRAFT_MS, null),
+enum class CacheKind(
+    val folder: String,
+    val ttlMs: Long,
+    val maxEntries: Int?,
+    val maxBytes: Long,
+    val expiryFromAccess: Boolean = false,
+) {
+    Live("live", CachePolicy.LIVE_MS, null, 2L shl 20),
+    Quote("quotes", CachePolicy.QUOTE_MS, null, 4L shl 20),
+    Visited("visited", CachePolicy.VISITED_MS, CachePolicy.VISITED_MAX, 4L shl 20),
+    Tile("tiles", CachePolicy.TILE_MS, null, 32L shl 20, expiryFromAccess = true),
+    Draft("drafts", CachePolicy.DRAFT_MS, null, 4L shl 20),
 }
 
 /**
@@ -79,7 +89,7 @@ class CacheJanitor(
             return null
         }
         val expireAt = ByteBuffer.wrap(raw, 0, HEADER_BYTES).long
-        if (now > expireAt) {
+        if (isInvalidExpiry(expireAt, now, kind.ttlMs)) {
             file.delete()
             return null
         }
@@ -122,24 +132,36 @@ class CacheJanitor(
             for (f in files) {
                 if (!f.isFile) continue
                 val expireAt = if (f.name.endsWith(".tmp")) null else runCatching { expireAtOf(f) }.getOrNull()
-                if (expireAt == null || now > expireAt) f.delete()
+                if (expireAt == null || isInvalidExpiry(expireAt, now, kind.ttlMs)) f.delete()
             }
             enforceLimit(kind, now)
         }
     }
 
+    private fun isInvalidExpiry(expireAt: Long, now: Long, ttlMs: Long): Boolean =
+        now > expireAt || expireAt > now + ttlMs + CLOCK_SKEW_GRACE_MS
+
     private fun enforceLimit(kind: CacheKind, now: Long) {
-        val max = kind.maxEntries ?: return
-        val live = entries(kind, now)
-        if (live.size <= max) return
-        live.sortedByDescending { it.lastModified() }.drop(max).forEach { it.delete() }
+        val sorted = entries(kind, now).sortedByDescending { it.lastModified() }
+        val maxEntries = kind.maxEntries
+        var bytesKept = 0L
+        for ((index, file) in sorted.withIndex()) {
+            val size = file.length()
+            val overCount = maxEntries != null && index >= maxEntries
+            val overBytes = bytesKept + size > kind.maxBytes && index > 0
+            if (overCount || overBytes) {
+                file.delete()
+            } else {
+                bytesKept += size
+            }
+        }
     }
 
     private fun entries(kind: CacheKind, now: Long): List<File> =
         dir(kind).listFiles()?.filter { f ->
             f.isFile && !f.name.endsWith(".tmp") && runCatching {
                 val expireAt = expireAtOf(f)
-                expireAt != null && now <= expireAt
+                expireAt != null && !isInvalidExpiry(expireAt, now, kind.ttlMs)
             }.getOrDefault(false)
         }.orEmpty()
 
@@ -154,12 +176,17 @@ class CacheJanitor(
         val payload = ByteArray(HEADER_BYTES + bytes.size)
         ByteBuffer.wrap(payload, 0, HEADER_BYTES).putLong(expireAt)
         System.arraycopy(bytes, 0, payload, HEADER_BYTES, bytes.size)
-        val tmp = File(file.parentFile, file.name + ".tmp")
+        val tmp = File(file.parentFile, "${file.name}.${UUID.randomUUID()}.tmp")
         tmp.writeBytes(payload)
-        if (!tmp.renameTo(file)) {
-            // Never delete the previous file first: a failed replacement keeps the last good copy.
+        try {
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: AtomicMoveNotSupportedException) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING)
+            }
+        } catch (e: java.io.IOException) {
             tmp.delete()
-            throw java.io.IOException("could not replace ${file.name}")
+            throw e
         }
     }
 
@@ -169,17 +196,26 @@ class CacheJanitor(
 
     companion object {
         private const val HEADER_BYTES = 8
+        private const val CLOCK_SKEW_GRACE_MS = 24 * 3_600_000L
 
-        // A latitude/longitude pair with any precision, including integers ("38,-9" or "38.75, -9.17").
-        private val COORDINATES = Regex("""(?<![\d.])\d{1,3}(?:\.\d+)?\s*[,;/| ]\s*-?\d{1,3}(?:\.\d+)?(?![\d.])""")
+        // Defence-in-depth key guard (GPS lives in RAM only; callers also use typed keys like site:/tile:/draft:).
+        private val DECIMAL_COORD = Regex("""(?<![\d.])(-?\d{1,3}\.\d{2,})(?![\d.])""")
+        private val PAIR_COORD = Regex("""(?<![\d.])(-?\d{1,3}(?:\.\d+)?)\s*[,;| _]\s*(-?\d{1,3}(?:\.\d+)?)(?![\d.])""")
+        private val POSITION_PREFIX = Regex("""(?i)(?:^|[^a-z])(lat|lon|lng|gps|coord|coords)\d""")
         private val POSITION_WORDS = setOf(
             "gps", "lat", "lon", "lng", "latitude", "longitude", "position", "coord", "coords", "fix",
         )
 
-        /** Whether [key] looks like a position that must stay in RAM. */
+        /** Defence-in-depth check: whether [key] looks like a position that must stay in RAM. */
         fun looksLikePosition(key: String): Boolean {
-            if (COORDINATES.containsMatchIn(key)) return true
-            return key.lowercase().split(':', '/', '=', ',', ' ', ';', '|').any { it in POSITION_WORDS }
+            if (DECIMAL_COORD.containsMatchIn(key)) return true
+            if (POSITION_PREFIX.containsMatchIn(key)) return true
+            for (m in PAIR_COORD.findAll(key)) {
+                val a = m.groupValues[1].toDoubleOrNull() ?: continue
+                val b = m.groupValues[2].toDoubleOrNull() ?: continue
+                if (a in -90.0..90.0 && b in -180.0..180.0) return true
+            }
+            return key.lowercase().split(':', '/', '=', ',', ' ', ';', '|', '_').any { it in POSITION_WORDS }
         }
     }
 }

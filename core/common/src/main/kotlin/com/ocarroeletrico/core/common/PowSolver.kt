@@ -9,6 +9,9 @@ import java.security.MessageDigest
  * blocking whole mobile-carrier IPs.
  */
 object PowSolver {
+    const val MAX_DIFFICULTY = 24
+    const val MAX_CHALLENGE_LENGTH = 512
+
     /** Leading zero bits of a SHA-256 digest, as `leadingZeroBits` in ohmigo's `api.js`. */
     fun leadingZeroBits(digest: ByteArray): Int {
         var bits = 0
@@ -32,7 +35,9 @@ object PowSolver {
 
     /** Finds the first decimal nonce, from "0", that satisfies [difficulty]. */
     fun solve(challenge: String, difficulty: Int, maxIterations: Long = 50_000_000L): String {
-        if (difficulty <= 0) return "0"
+        require(challenge.length in 1..MAX_CHALLENGE_LENGTH) { "challenge length out of range" }
+        require(difficulty in 0..MAX_DIFFICULTY) { "difficulty must be 0..$MAX_DIFFICULTY" }
+        if (difficulty == 0) return "0"
         val md = MessageDigest.getInstance("SHA-256")
         val prefix = "$challenge:".toByteArray(Charsets.UTF_8)
         var i = 0L

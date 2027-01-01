@@ -1,7 +1,7 @@
 package com.ocarroeletrico.core.network
 
-/** Postos PT's per-site usage files: 256 gzip shards rebuilt hourly from the AmpereArchive. */
-const val SITES_USAGE_URL = "https://postos.ocarroeletrico.com/data/sites/"
+/** Postos PT's per-site usage files on R2 proximacentauri: 256 gzip shards rebuilt hourly from the AmpereArchive. */
+const val SITES_USAGE_URL = "https://proximacentauri.ocarroeletrico.com/data/sites/"
 
 /**
  * A site's usage file is the FNV-1a 32 hash of its NAP id, mod 256, as two lowercase hex digits

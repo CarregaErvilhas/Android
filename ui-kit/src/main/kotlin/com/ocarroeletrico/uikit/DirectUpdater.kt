@@ -20,9 +20,17 @@ import java.security.MessageDigest
 
 const val VERSIONS_URL = "https://download.ocarroeletrico.com/versions.json"
 const val DOWNLOAD_BASE_URL = "https://download.ocarroeletrico.com/"
+private const val MAX_APK_BYTES = 100L * 1024 * 1024
+private val SHA256_HEX = Regex("^[0-9a-fA-F]{64}$")
+private val ALLOWED_APK_HOSTS = setOf(
+    "download.ocarroeletrico.com",
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+)
 
 /** The newest version for one app, from `versions.json` (~120 bytes on the CDN, with an ETag). */
-data class VersionEntry(val version: String, val url: String, val sha256: String?)
+data class VersionEntry(val version: String, val url: String, val sha256: String)
 
 /** What the updater is doing. [confirm]: Android's own installer question, to show on screen. */
 data class AppUpdate(
@@ -47,16 +55,23 @@ fun isNewerVersion(version: String, current: String): Boolean {
     return false
 }
 
-/** Reads `versions.json`: `{ "apps": { "carro": { version, url, sha256 }, ... } }` or a flat entry. */
+/** Reads `versions.json`: requires a valid 64-hex `sha256` and an allowlisted HTTPS URL. */
 fun parseVersionEntry(json: String, appId: String): VersionEntry? = runCatching {
     val root = Json.parseToJsonElement(json) as? JsonObject ?: return null
     val apps = root["apps"] as? JsonObject
     val entry = (apps?.get(appId) as? JsonObject) ?: if (apps == null) root else return null
-    val version = (entry["version"] as? JsonPrimitive)?.contentOrNull ?: return null
-    val url = (entry["url"] as? JsonPrimitive)?.contentOrNull ?: (entry["apk"] as? JsonPrimitive)?.contentOrNull ?: return null
-    val sha = (entry["sha256"] as? JsonPrimitive)?.contentOrNull
-    VersionEntry(version, url, sha)
+    val version = (entry["version"] as? JsonPrimitive)?.contentOrNull?.takeIf { it.isNotBlank() } ?: return null
+    val rawUrl = (entry["url"] as? JsonPrimitive)?.contentOrNull ?: (entry["apk"] as? JsonPrimitive)?.contentOrNull ?: return null
+    val resolvedUrl = if (rawUrl.startsWith("https://")) rawUrl else DOWNLOAD_BASE_URL + rawUrl.trimStart('/')
+    if (!isAllowedApkUrl(resolvedUrl)) return null
+    val sha = (entry["sha256"] as? JsonPrimitive)?.contentOrNull?.takeIf { SHA256_HEX.matches(it) } ?: return null
+    VersionEntry(version, resolvedUrl, sha)
 }.getOrNull()
+
+internal fun isAllowedApkUrl(url: String): Boolean = runCatching {
+    val parsed = URL(url)
+    parsed.protocol.equals("https", ignoreCase = true) && parsed.host.lowercase() in ALLOWED_APK_HOSTS
+}.getOrDefault(false)
 
 /**
  * Results from Android's installer arrive here, through [InstallReceiver]. A result that arrives
@@ -146,6 +161,8 @@ class DirectUpdater(
             val reply = try {
                 client.get(manifestUrl, etag, 64 * 1024)
             } catch (_: IOException) {
+                // Record the failed attempt so an offline phone respects UpdateSchedule instead of retrying every open.
+                synchronized(lock) { prefs.edit().putLong("checked", nowMs).apply() }
                 return state
             }
             if (reply.notModified) {
@@ -199,10 +216,15 @@ class DirectUpdater(
         val (url, expected) = synchronized(lock) {
             val version = state.version ?: return false
             if (state.busy || state.confirm != null) return false
-            state = state.copy(busy = true, failed = false)
             val resolvedUrl = prefs.getString("url", null)?.let { if (it.startsWith("https://")) it else DOWNLOAD_BASE_URL + it.trimStart('/') }
                 ?: "$DOWNLOAD_BASE_URL$appId-$version.apk"
-            resolvedUrl to prefs.getString("sha256", null)
+            val sha = prefs.getString("sha256", null)
+            if (!isAllowedApkUrl(resolvedUrl) || sha == null || !SHA256_HEX.matches(sha)) {
+                state = state.copy(failed = true)
+                return false
+            }
+            state = state.copy(busy = true, failed = false)
+            resolvedUrl to sha
         }
         try {
             val installer = context.packageManager.packageInstaller
@@ -215,14 +237,10 @@ class DirectUpdater(
             synchronized(lock) { state = state.copy(session = id) }
             try {
                 val digest = MessageDigest.getInstance("SHA-256")
-                val connection = URL(url).openConnection() as HttpURLConnection
+                val connection = openAllowlistedApk(url)
                 try {
-                    connection.connectTimeout = 15_000
-                    connection.readTimeout = 60_000
-                    connection.instanceFollowRedirects = true
-                    connection.setRequestProperty("User-Agent", "OCarroEletrico-Android/$appVersion")
-                    if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
                     val size = connection.contentLengthLong
+                    if (size > MAX_APK_BYTES) throw IOException("APK too large: $size")
                     connection.inputStream.use { input ->
                         installer.openSession(id).use { session ->
                             session.openWrite("update.apk", 0, size).use { out ->
@@ -231,15 +249,16 @@ class DirectUpdater(
                                 while (true) {
                                     val n = input.read(buf)
                                     if (n < 0) break
+                                    copied += n
+                                    if (copied > MAX_APK_BYTES) throw IOException("APK exceeded $MAX_APK_BYTES bytes")
                                     out.write(buf, 0, n)
                                     digest.update(buf, 0, n)
-                                    copied += n
                                 }
                                 if (size >= 0 && copied != size) throw IOException("$copied of $size bytes")
                                 session.fsync(out)
                             }
                             val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                            if (expected != null && !expected.equals(actual, ignoreCase = true)) throw IOException("APK checksum mismatch")
+                            if (!expected.equals(actual, ignoreCase = true)) throw IOException("APK checksum mismatch")
                             session.commit(installerIntent(context, id).intentSender)
                         }
                     }
@@ -255,6 +274,31 @@ class DirectUpdater(
             synchronized(lock) { state = state.copy(busy = false, failed = true, session = null) }
             return false
         }
+    }
+
+    /** Follows up to 5 HTTPS redirects manually, checking the host allowlist on every hop. */
+    private fun openAllowlistedApk(initialUrl: String): HttpURLConnection {
+        var current = initialUrl
+        repeat(6) {
+            if (!isAllowedApkUrl(current)) throw IOException("Blocked APK host: $current")
+            val conn = URL(current).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = false
+            conn.setRequestProperty("User-Agent", "OCarroEletrico-Android/$appVersion")
+            val code = conn.responseCode
+            if (code == HttpURLConnection.HTTP_OK) return conn
+            if (code in listOf(301, 302, 303, 307, 308)) {
+                val loc = conn.getHeaderField("Location")
+                conn.disconnect()
+                if (loc.isNullOrBlank()) throw IOException("Empty redirect")
+                current = URL(URL(current), loc).toString()
+            } else {
+                conn.disconnect()
+                throw IOException("HTTP $code")
+            }
+        }
+        throw IOException("Too many redirects")
     }
 
     private fun installerIntent(context: Context, id: Int): PendingIntent {

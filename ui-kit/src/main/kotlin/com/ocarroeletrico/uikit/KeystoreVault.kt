@@ -90,16 +90,17 @@ class KeystoreVault(
         return builder.build()
     }
 
-    /** [version][12-byte IV][ciphertext + 16-byte GCM tag]. */
-    internal fun seal(plain: ByteArray): ByteArray {
+    /** [version][12-byte IV][ciphertext + 16-byte GCM tag], binding [aad] so files cannot be swapped across keys. */
+    internal fun seal(plain: ByteArray, aad: ByteArray = ByteArray(0)): ByteArray {
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
+        if (aad.isNotEmpty()) cipher.updateAAD(aad)
         val iv = cipher.iv
         val ciphertext = cipher.doFinal(plain)
         return byteArrayOf(FORMAT_VERSION) + iv + ciphertext
     }
 
-    internal fun open(sealed: ByteArray): ByteArray {
+    internal fun open(sealed: ByteArray, aad: ByteArray = ByteArray(0)): ByteArray {
         // The sealed form of an empty string is exactly version + IV + tag (29 bytes).
         require(sealed.size >= 1 + IV_BYTES + TAG_BYTES) { "sealed value too short" }
         require(sealed[0] == FORMAT_VERSION) { "unknown vault format" }
@@ -107,6 +108,7 @@ class KeystoreVault(
         val ciphertext = sealed.copyOfRange(1 + IV_BYTES, sealed.size)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(TAG_BITS, iv))
+        if (aad.isNotEmpty()) cipher.updateAAD(aad)
         return cipher.doFinal(ciphertext)
     }
 
@@ -119,7 +121,8 @@ class KeystoreVault(
             dir.mkdirs()
             val file = fileFor(name)
             val tmp = File(dir, file.name + ".tmp")
-            tmp.writeBytes(seal(value.toByteArray(Charsets.UTF_8)))
+            val aad = name.toByteArray(Charsets.UTF_8)
+            tmp.writeBytes(seal(value.toByteArray(Charsets.UTF_8), aad))
             try {
                 try {
                     Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
@@ -134,21 +137,22 @@ class KeystoreVault(
     }
 
     /**
-     * Reads [name], distinguishing [VaultRead.Missing] from a transient Keystore/I/O [VaultRead.Error].
-     * The file is deleted only when it is confirmed undecryptable (key invalidated or bad GCM tag);
-     * a transient failure keeps the file intact so the caller never overwrites real data with empty defaults.
+     * Reads [name], distinguishing [VaultRead.Missing] from [VaultRead.Error].
+     * Only deletes the file when the Keystore key itself is permanently invalidated; a GCM tag
+     * mismatch or transient failure keeps the file intact (quarantined as Error) so user data
+     * is never silently wiped by a single corrupted byte or transient keystore hiccup.
      */
     fun read(name: String): VaultRead = synchronized(lock) {
         val file = fileFor(name)
         if (!file.isFile) return VaultRead.Missing
+        val aad = name.toByteArray(Charsets.UTF_8)
         try {
-            VaultRead.Found(String(open(file.readBytes()), Charsets.UTF_8))
+            VaultRead.Found(String(open(file.readBytes(), aad), Charsets.UTF_8))
         } catch (_: KeyPermanentlyInvalidatedException) {
             file.delete()
             VaultRead.Missing
         } catch (_: AEADBadTagException) {
-            file.delete()
-            VaultRead.Missing
+            VaultRead.Error
         } catch (_: Exception) {
             VaultRead.Error
         }
