@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="uikit_ask_ai">Perguntar à IA</string>
+    <string name="uikit_ask_ai_title">Perguntar à IA no telemóvel</string>
+    <string name="uikit_ask_ai_desc">Escolhe um assistente. O pedido é entregue pela folha de partilha do Android; esta app não envia nada.</string>
+    <string name="uikit_ask_ai_prompt_label">Pedido a enviar</string>
+    <string name="uikit_ask_ai_apps">Apps de IA no telemóvel, ou outra qualquer via Partilhar</string>
+    <string name="uikit_ask_ai_eli5">Simples (sem siglas)</string>
+    <string name="uikit_ask_ai_complete">Completo</string>
+    <string name="uikit_ask_ai_share">Outra app…</string>
+    <string name="uikit_ai_unavailable">Nenhuma app aceitou o texto. Ficou copiado para a área de transferência.</string>
+    <string name="uikit_vehicle_next">Veículo seguinte</string>
+    <string name="uikit_vehicle_previous">Veículo anterior</string>
+    <string name="uikit_vehicle_default">Carro</string>
+    <string name="uikit_open_garage">Abrir garagem</string>
+    <string name="uikit_mode_label">Modo</string>
+    <string name="uikit_mode_simple">Simples</string>
+    <string name="uikit_mode_complete">Completo</string>
+    <string name="uikit_onboarding_title">Como queres usar a app?</string>
+    <string name="uikit_onboarding_simple">Modo Simples</string>
+    <string name="uikit_onboarding_simple_desc">Zero siglas. Uma resposta clara para cada pergunta: onde carregar, quando a luz está barata e dúvidas do dia a dia.</string>
+    <string name="uikit_onboarding_complete">Modo Completo</string>
+    <string name="uikit_onboarding_complete_desc">Mapa, preços dos postos, simulador CEME, mercado OMIE, guias do Voltaria e comunidade.</string>
+    <string name="uikit_onboarding_continue">Continuar</string>
+    <string name="uikit_profile">Perfil e definições</string>
+    <string name="uikit_theme">Tema</string>
+    <string name="uikit_theme_system">Sistema</string>
+    <string name="uikit_theme_light">Claro</string>
+    <string name="uikit_theme_dark">Escuro</string>
+    <string name="uikit_high_contrast">Alto contraste</string>
+    <string name="uikit_language">Língua</string>
+    <string name="uikit_about">Sobre / O grupo</string>
+    <string name="uikit_close">Fechar</string>
+    <string name="uikit_copy">Copiar</string>
+    <string name="uikit_copied">Copiado para a área de transferência</string>
+    <string name="uikit_share">Partilhar…</string>
+    <string name="uikit_update_title">Há uma versão nova</string>
+    <string name="uikit_update_later">Agora não</string>
+    <string name="uikit_update_install">Instalar</string>
+    <string name="uikit_nav_sections">Secções principais</string>
+    <string name="uikit_back">Voltar</string>
+    <string name="uikit_loading">A carregar</string>
+    <string name="uikit_retry">Tentar de novo</string>
+</resources>

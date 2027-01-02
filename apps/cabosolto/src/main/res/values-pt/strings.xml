@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Cabo Solto</string>
+    <string name="tagline">#CaçaAosPostos</string>
+    <string name="subtitle">Radar silencioso em viagem para O Carro Elétrico</string>
+    <string name="migration_title">Migração em curso</string>
+    <string name="migration_body">Este é um esqueleto de migração não lançado (0.0.1) no monorepo Android do grupo. Mantém o mesmo id de aplicação (com.ocarroeletrico.cabosolto) e reutilizará a chave de assinatura atual quando a app completa for portada; não instala por cima da versão 0.9.0 em produção.</string>
+    <string name="migration_radar_title">Radar silencioso e Android Auto</string>
+    <string name="migration_radar_body">Os avisos em viagem, a volta e o Android Auto ainda não estão neste esqueleto. Passam para aqui numa versão futura, como a única app com serviço de viagem. O Carro Elétrico fica sem localização em segundo plano.</string>
+    <string name="migration_companion_title">Duas apps, um ofício cada</string>
+    <string name="migration_companion_body">Usa O Carro Elétrico para preços, guias e comunidade no dia a dia. Usa o Cabo Solto para o radar silencioso em viagem e o Android Auto.</string>
+    <string name="privacy_line">Para os avisos, os mapas e a volta, a posição nunca sai do telemóvel.</string>
+    <string name="open_site">Abrir cabosolto.ocarroeletrico.com</string>
+    <string name="open_ocarroeletrico">Abrir ocarroeletrico.com</string>
+    <string name="open_failed">Nenhum navegador conseguiu abrir o endereço. Ficou copiado para a área de transferência: %1$s</string>
+</resources>

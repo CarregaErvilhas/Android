@@ -1,0 +1,12 @@
+# Every commit in a PR must carry a Signed-off-by matching its author. The check lives in
+# CarregaErvilhas/.github so the group shares one copy of the rule (its README.md).
+name: DCO
+on: pull_request
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dco:
+    uses: CarregaErvilhas/.github/.github/workflows/dco-check.yml@f9d4a9f680a668df99198242cefc1b7b8d672480 # v1.1.0
