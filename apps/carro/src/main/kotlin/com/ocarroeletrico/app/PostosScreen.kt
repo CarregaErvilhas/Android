@@ -59,6 +59,9 @@ import com.ocarroeletrico.uikit.BrandListDetail
 import com.ocarroeletrico.uikit.BrandPalette
 import com.ocarroeletrico.uikit.BrandSearchField
 import com.ocarroeletrico.uikit.LocalBrandColors
+import com.ocarroeletrico.uikit.Mascot
+import com.ocarroeletrico.uikit.MascotImage
+import com.ocarroeletrico.uikit.MascotSize
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -76,7 +79,10 @@ private data class StationListModel(
 fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val lang = state.lang()
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableStateOf("all") }
+    var sortCheapest by rememberSaveable { mutableStateOf(true) }
+    var onlyFree by rememberSaveable { mutableStateOf(false) }
+    var onlyDc by rememberSaveable { mutableStateOf(false) }
+    var onlyQuest by rememberSaveable { mutableStateOf(false) }
     var viewMode by rememberSaveable { mutableStateOf("list") }
     var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val listState = rememberLazyListState()
@@ -104,7 +110,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     }
     val stationModel by produceState(
         initialValue = StationListModel(),
-        keys = arrayOf(chargers, searchIndex, tokens, cell, filter, quoteById, position, missionIds, viewMode),
+        keys = arrayOf(chargers, searchIndex, tokens, cell, sortCheapest, onlyFree, onlyDc, onlyQuest, quoteById, position, missionIds, viewMode),
     ) {
         if (chargers == null) {
             value = StationListModel(ready = false)
@@ -122,20 +128,18 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                 viewMode == "list" && cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
                 else -> chargers.sites
             }
-            pool = when (filter) {
-                // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
-                "free" -> pool.filter { quoteById[it.id]?.status == "available" }
-                "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
-                "quest" -> pool.filter { it.id in missionIds }
-                else -> pool
-            }
-            val sorted = when (filter) {
-                "cheapest", "all" -> pool.sortedWith(
+            // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
+            if (onlyFree) pool = pool.filter { quoteById[it.id]?.status == "available" }
+            if (onlyDc) pool = pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
+            if (onlyQuest) pool = pool.filter { it.id in missionIds }
+            val sorted = if (sortCheapest) {
+                pool.sortedWith(
                     compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
                         .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
                         .thenBy { it.id }
                 )
-                else -> pool.sortedWith(
+            } else {
+                pool.sortedWith(
                     compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
                         .thenBy { it.id }
                 )
@@ -162,10 +166,17 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         PostosControls(
                             query = query,
                             onQueryChange = { query = it },
-                            filter = filter,
-                            onFilterChange = { next ->
-                                filter = next
-                                if (next == "quest") state.requestMissions()
+                            sortCheapest = sortCheapest,
+                            onToggleCheapest = { sortCheapest = !sortCheapest },
+                            onlyFree = onlyFree,
+                            onToggleFree = { onlyFree = !onlyFree },
+                            onlyDc = onlyDc,
+                            onToggleDc = { onlyDc = !onlyDc },
+                            onlyQuest = onlyQuest,
+                            onToggleQuest = {
+                                val next = !onlyQuest
+                                onlyQuest = next
+                                if (next) state.requestMissions()
                             },
                             viewMode = viewMode,
                             onViewModeChange = { viewMode = it },
@@ -214,10 +225,17 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         PostosControls(
                             query = query,
                             onQueryChange = { query = it },
-                            filter = filter,
-                            onFilterChange = { next ->
-                                filter = next
-                                if (next == "quest") state.requestMissions()
+                            sortCheapest = sortCheapest,
+                            onToggleCheapest = { sortCheapest = !sortCheapest },
+                            onlyFree = onlyFree,
+                            onToggleFree = { onlyFree = !onlyFree },
+                            onlyDc = onlyDc,
+                            onToggleDc = { onlyDc = !onlyDc },
+                            onlyQuest = onlyQuest,
+                            onToggleQuest = {
+                                val next = !onlyQuest
+                                onlyQuest = next
+                                if (next) state.requestMissions()
                             },
                             viewMode = viewMode,
                             onViewModeChange = { viewMode = it },
@@ -306,14 +324,21 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
 private fun PostosControls(
     query: String,
     onQueryChange: (String) -> Unit,
-    filter: String,
-    onFilterChange: (String) -> Unit,
+    sortCheapest: Boolean,
+    onToggleCheapest: () -> Unit,
+    onlyFree: Boolean,
+    onToggleFree: () -> Unit,
+    onlyDc: Boolean,
+    onToggleDc: () -> Unit,
+    onlyQuest: Boolean,
+    onToggleQuest: () -> Unit,
     viewMode: String,
     onViewModeChange: (String) -> Unit,
     hasPosition: Boolean,
     onLocate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val brand = LocalBrandColors.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -326,7 +351,7 @@ private fun PostosControls(
             Text(
                 stringResource(R.string.postos_title),
                 style = MaterialTheme.typography.titleLarge,
-                color = LocalBrandColors.current.ink,
+                color = brand.ink,
                 modifier = Modifier.weight(1f),
             )
             SingleChoiceSegmentedButtonRow {
@@ -349,17 +374,34 @@ private fun PostosControls(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            FilterChip(selected = filter == "all", onClick = { onFilterChange("all") }, label = { Text(stringResource(R.string.filter_cheapest)) })
-            FilterChip(selected = filter == "free", onClick = { onFilterChange("free") }, label = { Text(stringResource(R.string.filter_free)) })
-            FilterChip(selected = filter == "dc", onClick = { onFilterChange("dc") }, label = { Text(stringResource(R.string.filter_dc)) })
-            FilterChip(selected = filter == "quest", onClick = { onFilterChange("quest") }, label = { Text(stringResource(R.string.filter_quest)) })
+            FilterChip(selected = sortCheapest, onClick = onToggleCheapest, label = { Text(stringResource(R.string.filter_cheapest)) })
+            FilterChip(selected = onlyFree, onClick = onToggleFree, label = { Text(stringResource(R.string.filter_free)) })
+            FilterChip(selected = onlyDc, onClick = onToggleDc, label = { Text(stringResource(R.string.filter_dc)) })
+            FilterChip(selected = onlyQuest, onClick = onToggleQuest, label = { Text(stringResource(R.string.filter_quest)) })
+        }
+        if (onlyQuest) {
+            BrandCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    MascotImage(Mascot.Oop, MascotSize.Small, decorative = true)
+                    Text(
+                        stringResource(R.string.filter_quest_info),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = brand.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
             Text(
                 stringResource(if (!hasPosition) R.string.location_denied else R.string.map_caption),
                 style = MaterialTheme.typography.bodySmall,
-                color = LocalBrandColors.current.inkMuted,
+                color = brand.inkMuted,
                 modifier = Modifier.weight(1f),
             )
         }

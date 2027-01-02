@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="icon_background">#FFE4D9</color>
-    <color name="window">#F6F8FB</color>
-    <color name="accent">#C2410C</color>
+    <color name="icon_background">#351763</color>
+    <color name="window">#FAF6FF</color>
+    <color name="accent">#6D28D9</color>
     <bool name="light">true</bool>
 </resources>

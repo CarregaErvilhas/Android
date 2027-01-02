@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Foreground location only, asked when the person taps "Onde estou". No background location and no
+    <!-- Foreground location only, asked when the person taps "Perto de mim". No background location and no
          location foreground service: the silent trip radar lives in the separate Cabo Solto app. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -29,6 +29,7 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
+            android:configChanges="locale|layoutDirection|uiMode|screenLayout|screenSize|smallestScreenSize|orientation|fontScale|fontWeightAdjustment"
             android:exported="true"
             android:launchMode="singleTop"
             android:windowSoftInputMode="adjustResize">

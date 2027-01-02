@@ -2,6 +2,7 @@ package com.ocarroeletrico.uikit
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,7 +45,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -58,8 +62,8 @@ import kotlin.math.roundToInt
 
 private data class ConsumedPx(val left: Int = 0, val top: Int = 0, val right: Int = 0, val bottom: Int = 0)
 
-/** One bottom-bar / rail destination: an id, a visible label and a monochrome icon drawable. */
-data class NavDest(val id: String, val label: String, val icon: Int)
+/** One bottom-bar / rail destination: an id, a visible label, a monochrome fallback icon and an optional mascot. */
+data class NavDest(val id: String, val label: String, val icon: Int, val mascot: Mascot? = null)
 
 /**
  * `NavigationSuiteScaffold`: a bottom `NavigationBar` on phones, a side `NavigationRail` (or drawer)
@@ -75,14 +79,30 @@ fun BrandNavigationSuite(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val highContrast = LocalBrandColors.current.highContrast
     NavigationSuiteScaffold(
         modifier = modifier,
         navigationSuiteItems = {
             destinations.forEach { dest ->
+                val selected = dest.id == currentId
                 item(
-                    selected = dest.id == currentId,
+                    selected = selected,
                     onClick = { onSelect(dest.id) },
-                    icon = { Icon(painterResource(dest.icon), contentDescription = null) },
+                    icon = {
+                        val mascot = dest.mascot
+                        if (mascot != null && !highContrast) {
+                            Image(
+                                painter = painterResource(mascot.res),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .size(26.dp)
+                                    .alpha(if (selected) 1f else 0.72f),
+                            )
+                        } else {
+                            Icon(painterResource(dest.icon), contentDescription = null)
+                        }
+                    },
                     label = {
                         Text(
                             dest.label,

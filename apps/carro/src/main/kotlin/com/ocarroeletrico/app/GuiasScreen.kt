@@ -106,7 +106,7 @@ fun GuiasScreen(state: CarroState, lang: String) {
             FilterChip(selected = group == null, onClick = { group = null }, label = { Text(stringResource(R.string.group_all, bundle.skills.size)) })
             for (g in bundle.groups) {
                 val label = groupLabel(g.id)?.let { stringResource(it) } ?: g.id
-                FilterChip(selected = group == g.id, onClick = { group = g.id }, label = { Text(label) })
+                FilterChip(selected = group == g.id, onClick = { group = if (group == g.id) null else g.id }, label = { Text(label) })
             }
         }
 

@@ -3,6 +3,7 @@ package com.ocarroeletrico.uikit
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +16,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -60,11 +63,33 @@ fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MascotImage(Mascot.Carro, MascotSize.Large, decorative = true)
+            MascotImage(Mascot.Lince, MascotSize.Large, decorative = true)
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(stringResource(R.string.uikit_onboarding_title), style = MaterialTheme.typography.headlineSmall, color = brand.ink)
                 Text("O Carro Elétrico", style = MaterialTheme.typography.titleSmall, color = brand.inkMuted)
+            }
+        }
+        if (!brand.highContrast) {
+            // Continuous 8-colour spectrum ribbon (not dots, so it never reads as carousel pagination).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+            ) {
+                for (accent in listOf(
+                    BrandPalette.carro,
+                    BrandPalette.ohmigo,
+                    BrandPalette.voltaria,
+                    BrandPalette.nap,
+                    BrandPalette.oop,
+                    BrandPalette.ceme,
+                    BrandPalette.cabosolto,
+                    BrandPalette.ampere,
+                )) {
+                    Box(Modifier.weight(1f).fillMaxSize().background(accent.colour))
+                }
             }
         }
         ModeCard(

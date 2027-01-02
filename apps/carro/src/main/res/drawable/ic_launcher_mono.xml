@@ -1,11 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="24" android:translateY="24" android:scaleX="0.2" android:scaleY="0.2">
-        <path android:fillColor="#FF6B4A" android:pathData="M74,70 H186 Q200,70 205,84 L226,146 H34 L55,84 Q60,70 74,70 Z" />
-        <path android:fillColor="#CDEAFE" android:pathData="M84,84 H176 Q184,84 187,92 L202,136 H58 L73,92 Q76,84 84,84 Z" />
-        <path android:fillColor="#FF6B4A" android:pathData="M66,132 H194 A46,46 0 0 1 240,178 V194 A46,46 0 0 1 194,240 H66 A46,46 0 0 1 20,194 V178 A46,46 0 0 1 66,132 Z" />
-        <path android:fillColor="#FF0F172A" android:pathData="M79,170 A11,13 0 1 0 101,170 A11,13 0 1 0 79,170 Z M159,170 A11,13 0 1 0 181,170 A11,13 0 1 0 159,170 Z" />
-        <path android:fillColor="#FFFACC15" android:strokeColor="#FFCA8A04" android:strokeWidth="1.6" android:pathData="M134 222 L122 230 H129 L125 237 L139 228 H132 Z" />
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:translateX="0"
+        android:translateY="18"
+        android:pivotX="256"
+        android:pivotY="248"
+        android:scaleX="0.84"
+        android:scaleY="0.84">
+
+        <!-- Zig-zag lightning tail shifted cleanly clear of head silhouette -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M342,302 L374,280 L356,256 L402,212 L376,194 L410,148 L364,180 L348,202 L366,220 L322,262 L342,284 L320,298 Z" />
+
+        <!-- Ears + tufts + cheek ruffs (outside head, never overlapping cutouts) -->
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M168,204 L154,128 L216,170 Z M154,128 L142,106 L166,122 Z M320,204 L334,128 L272,170 Z M334,128 L346,106 L322,122 Z M164,252 L134,268 L158,280 L138,296 L186,300 Z M324,252 L354,268 L330,280 L350,296 L302,300 Z" />
+
+        <!-- Head with TRUE transparent cutouts (evenOdd): forehead bolt, eyes, nose, cat smile -->
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M150,242 A94,82 0 1 0 338,242 A94,82 0 1 0 150,242 Z M251,172 L230,200 H245 L235,223 L263,193 H248 Z M189,238 A17,20 0 1 0 223,238 A17,20 0 1 0 189,238 Z M265,238 A17,20 0 1 0 299,238 A17,20 0 1 0 265,238 Z M233,258 L255,258 L244,271 Z M219,274 C222,270 227,270 229,274 C232,280 237,279 240,273 C242,270 246,270 248,273 C251,279 256,280 259,274 C261,270 266,270 269,274 C272,279 266,289 256,289 C250,289 247,286 244,282 C241,286 238,289 232,289 C222,289 216,279 219,274 Z" />
+
+        <!-- Lower body separated by transparent collar gap, with plug-charm hole cut out via evenOdd -->
+        <path
+            android:fillColor="#FF000000"
+            android:fillType="evenOdd"
+            android:pathData="M186,334 Q244,352 302,334 C298,362 276,374 244,374 C212,374 190,362 186,334 Z M239,340 H249 A7,7 0 0 1 256,347 V355 A7,7 0 0 1 249,362 H239 A7,7 0 0 1 232,355 V347 A7,7 0 0 1 239,340 Z" />
     </group>
 </vector>

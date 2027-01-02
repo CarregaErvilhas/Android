@@ -17,7 +17,7 @@
     <string name="tab_comunidade">Comunidade</string>
 
     <!-- Location -->
-    <string name="where_am_i">Onde estou</string>
+    <string name="where_am_i">Perto de mim</string>
     <string name="locating">A ver a tua zona…</string>
     <string name="location_rationale_title">A tua localização fica neste telemóvel</string>
     <string name="location_rationale_body">É usada para ordenar os postos próximos no telemóvel e para escolher uma célula fixa de 15 km ao pedir preços ao ohmigo. Fica só na memória, nunca é escrita no disco nem enviada.</string>
@@ -86,6 +86,7 @@
     <string name="filter_free">Livres</string>
     <string name="filter_dc">≥ 50 kW</string>
     <string name="filter_quest">#CaçaAosPostos</string>
+    <string name="filter_quest_info">O #CaçaAosPostos mostra os postos a que falta foto real ou onde há dúvidas de outros condutores no olh\'o\'posto. Ajuda quando estiveres lá parado.</string>
     <string name="postos_view_list">Lista</string>
     <string name="postos_view_map">Mapa</string>
     <string name="map_desc">Mapa de postos de carregamento</string>
@@ -158,11 +159,9 @@
     <string name="wallet_mine">Meu</string>
     <string name="wallet_save_failed">Não foi possível guardar a carteira neste telemóvel. A alteração fica só até a app fechar.</string>
     <string name="wallet_note">Só os ids dos tarifários CEME que marcas como teus são enviados ao ohmigo. Tudo fica cifrado no telemóvel.</string>
-    <string name="wallet_simulate_ai">Perguntar à IA: comparar o meu perfil fixo vs indexado</string>
     <string name="wallet_kind_ceme">Cartão CEME</string>
     <string name="wallet_kind_direct">App direta</string>
     <string name="wallet_kind_adhoc">Cartão bancário no posto</string>
-    <string name="simulador_ai">Perguntar à IA: comparar um tarifário fixo com um indexado</string>
 
     <!-- Complete mode: Guides & Law -->
     <string name="guias_title">Guias &amp; Lei</string>
@@ -195,7 +194,7 @@
     <string name="comunidade_banner_who">olh\'o\'posto · Comunidade</string>
     <string name="comunidade_banner_line">Junta fotos ou responde a dúvidas quando estás parado. Sem GPS em segundo plano.</string>
     <string name="comunidade_missions">Missões #CaçaAosPostos</string>
-    <string name="comunidade_missions_line">Locais que precisam de foto ou resposta, carregados só quando abres este separador.</string>
+    <string name="comunidade_missions_line">O #CaçaAosPostos junta os postos a que falta uma foto real ou uma resposta no olh\'o\'posto. A lista só é carregada quando abres este separador.</string>
     <string name="comunidade_missions_empty">Sem missões carregadas. Liga-te à internet para buscar a lista.</string>
     <string name="comunidade_mission_photo">Falta foto</string>
     <string name="comunidade_mission_ask">%1$d dúvidas abertas</string>
@@ -291,7 +290,6 @@
     <string name="ai_context_duvida_rua">carregar na rua em Portugal</string>
     <string name="ai_context_duvida_bateria">bateria do carro elétrico</string>
     <string name="ai_context_omie">tarifários CEME e preços OMIE</string>
-    <string name="ai_context_wallet">A Minha Carteira e tarifários CEME</string>
     <string name="ai_context_station">carregar neste posto em Portugal</string>
     <string name="ai_q_carregar">Como escolho onde carregar o meu carro elétrico em Portugal?</string>
     <string name="ai_q_boa_hora">Quando é que a eletricidade está mais barata para carregar o carro?</string>
@@ -299,8 +297,7 @@
     <string name="ai_q_duvidas">O que preciso de saber para carregar um carro elétrico em casa e na rua?</string>
     <string name="ai_q_precos">Qual é a diferença entre um tarifário CEME fixo e um indexado ao OMIE?</string>
     <string name="ai_q_simulador">Compara um tarifário CEME fixo com um indexado ao OMIE para %1$d kWh por carregamento em Portugal.</string>
-    <string name="ai_q_wallet">Com estes cartões (%1$s), qual é o mais barato para carregar em casa e na rua em Portugal?</string>
-    <string name="ai_q_wallet_empty">Que cartão CEME ou app vale a pena ter para carregar um carro elétrico em Portugal?</string>
+    <string name="ai_q_wallet">Com estes cartões (%1$s), qual é o mais barato para carregar %2$d kWh em Portugal?</string>
     <string name="ai_q_station">Posto %1$s em %2$s. %3$s</string>
     <string name="ai_q_guias">O que diz a lei portuguesa sobre carregar um carro elétrico em casa?</string>
     <string name="ai_q_comunidade">Como posso ajudar a comunidade olh\'o\'posto?</string>

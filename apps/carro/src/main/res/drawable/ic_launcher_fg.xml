@@ -1,11 +1,160 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="24" android:translateY="24" android:scaleX="0.2" android:scaleY="0.2">
-        <path android:fillColor="#FF6B4A" android:pathData="M74,70 H186 Q200,70 205,84 L226,146 H34 L55,84 Q60,70 74,70 Z" />
-        <path android:fillColor="#CDEAFE" android:pathData="M84,84 H176 Q184,84 187,92 L202,136 H58 L73,92 Q76,84 84,84 Z" />
-        <path android:fillColor="#FF6B4A" android:pathData="M66,132 H194 A46,46 0 0 1 240,178 V194 A46,46 0 0 1 194,240 H66 A46,46 0 0 1 20,194 V178 A46,46 0 0 1 66,132 Z" />
-        <path android:fillColor="#FF0F172A" android:pathData="M79,170 A11,13 0 1 0 101,170 A11,13 0 1 0 79,170 Z M159,170 A11,13 0 1 0 181,170 A11,13 0 1 0 159,170 Z" />
-        <path android:fillColor="#FFFACC15" android:strokeColor="#FFCA8A04" android:strokeWidth="1.6" android:pathData="M134 222 L122 230 H129 L125 237 L139 228 H132 Z" />
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <group
+        android:translateX="0"
+        android:translateY="18"
+        android:pivotX="256"
+        android:pivotY="248"
+        android:scaleX="0.84"
+        android:scaleY="0.84">
+
+        <!-- Zig-zag electric lightning tail striped in ecosystem colors -->
+        <path
+            android:fillColor="#FF22C55E"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="10"
+            android:strokeLineJoin="round"
+            android:pathData="M312,316 L362,284 L344,258 L392,212 L366,194 L402,146 L354,180 L338,202 L356,220 L306,266 L328,288 L294,306 Z" />
+        <group>
+            <clip-path android:pathData="M312,316 L360,284 L344,260 L388,214 L366,196 L396,150 L358,176 L342,198 L360,218 L314,264 L334,286 L296,304 Z" />
+            <path android:fillColor="#FFFACC15" android:pathData="M290,140 H420 V172 H290 Z" />
+            <path android:fillColor="#FFFF6B4A" android:pathData="M290,172 H420 V200 H290 Z" />
+            <path android:fillColor="#FFDB2777" android:pathData="M290,200 H420 V228 H290 Z" />
+            <path android:fillColor="#FF0284C7" android:pathData="M290,228 H420 V256 H290 Z" />
+            <path android:fillColor="#FF22C55E" android:pathData="M290,256 H420 V284 H290 Z" />
+            <path android:fillColor="#FF2F5BD0" android:pathData="M290,284 H420 V320 H290 Z" />
+        </group>
+        <path
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="6.5"
+            android:strokeLineJoin="round"
+            android:pathData="M312,316 L362,284 L344,258 L392,212 L366,194 L402,146 L354,180 L338,202 L356,220 L306,266 L328,288 L294,306 Z" />
+
+        <!-- Iberian Lynx ears with dark tufts -->
+        <path
+            android:fillColor="#FFF59E0B"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="8"
+            android:strokeLineJoin="round"
+            android:pathData="M168,204 L154,128 L216,170 Z" />
+        <path android:fillColor="#FFFDE68A" android:pathData="M174,190 L166,146 L202,174 Z" />
+        <path
+            android:fillColor="#FF0F172A"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="4"
+            android:strokeLineJoin="round"
+            android:pathData="M154,128 L142,106 L166,122 Z" />
+
+        <path
+            android:fillColor="#FFF59E0B"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="8"
+            android:strokeLineJoin="round"
+            android:pathData="M320,204 L334,128 L272,170 Z" />
+        <path android:fillColor="#FFFDE68A" android:pathData="M314,190 L322,146 L286,174 Z" />
+        <path
+            android:fillColor="#FF0F172A"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="4"
+            android:strokeLineJoin="round"
+            android:pathData="M334,128 L346,106 L322,122 Z" />
+
+        <!-- Body base -->
+        <path
+            android:fillColor="#FFFFF7E6"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="8"
+            android:strokeLineJoin="round"
+            android:pathData="M180,318 C184,358 208,372 244,372 C280,372 304,358 308,318 Z" />
+
+        <!-- Fluffy cheek ruffs -->
+        <path
+            android:fillColor="#FFFFF7E6"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="7"
+            android:strokeLineJoin="round"
+            android:pathData="M164,252 L134,268 L158,280 L138,296 L186,300" />
+        <path
+            android:fillColor="#FFFFF7E6"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="7"
+            android:strokeLineJoin="round"
+            android:pathData="M324,252 L354,268 L330,280 L350,296 L302,300" />
+
+        <!-- Main round head with warm golden gradient -->
+        <path
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="8.5"
+            android:pathData="M150,242 A94,82 0 1 0 338,242 A94,82 0 1 0 150,242 Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="244"
+                    android:startY="160"
+                    android:endX="244"
+                    android:endY="324"
+                    android:startColor="#FFFCD34D"
+                    android:endColor="#FFF59E0B" />
+            </aapt:attr>
+        </path>
+        <path android:fillColor="#FFFFF7E6" android:pathData="M192,274 A52,34 0 1 0 296,274 A52,34 0 1 0 192,274 Z" />
+
+        <!-- Forehead yellow lightning bolt -->
+        <path
+            android:fillColor="#FFFEF08A"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="5"
+            android:strokeLineJoin="round"
+            android:pathData="M251,174 L231,200 H245 L236,222 L262,194 H248 Z" />
+
+        <!-- Expressive sparkling eyes -->
+        <path
+            android:fillColor="#FF0F172A"
+            android:pathData="M189,238 A17,20 0 1 0 223,238 A17,20 0 1 0 189,238 Z M265,238 A17,20 0 1 0 299,238 A17,20 0 1 0 265,238 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M205,231 A6,6 0 1 0 217,231 A6,6 0 1 0 205,231 Z M281,231 A6,6 0 1 0 293,231 A6,6 0 1 0 281,231 Z M198.2,244 A2.8,2.8 0 1 0 203.8,244 A2.8,2.8 0 1 0 198.2,244 Z M274.2,244 A2.8,2.8 0 1 0 279.8,244 A2.8,2.8 0 1 0 274.2,244 Z" />
+
+        <!-- Rosy cheeks -->
+        <path
+            android:fillColor="#8CFB7185"
+            android:pathData="M168,264 A12,7 0 1 0 192,264 A12,7 0 1 0 168,264 Z M296,264 A12,7 0 1 0 320,264 A12,7 0 1 0 296,264 Z" />
+
+        <!-- Coral nose & smile -->
+        <path
+            android:fillColor="#FFFF6B4A"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="4.5"
+            android:strokeLineJoin="round"
+            android:pathData="M234,259 L254,259 L244,271 Z" />
+        <path
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="6"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M224,276 Q234,288 244,274 Q254,288 264,276" />
+
+        <!-- Collar + EV plug charm -->
+        <path
+            android:fillColor="#FF0284C7"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="7"
+            android:strokeLineJoin="round"
+            android:pathData="M180,314 Q244,334 308,314 L304,334 Q244,354 184,334 Z" />
+        <path
+            android:fillColor="#FFFACC15"
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="5.5"
+            android:pathData="M239,330 H249 A8,8 0 0 1 257,338 V348 A8,8 0 0 1 249,356 H239 A8,8 0 0 1 231,348 V338 A8,8 0 0 1 239,330 Z" />
+        <path
+            android:strokeColor="#FF0F172A"
+            android:strokeWidth="5"
+            android:strokeLineCap="round"
+            android:pathData="M239,356 V365 M249,356 V365" />
     </group>
 </vector>

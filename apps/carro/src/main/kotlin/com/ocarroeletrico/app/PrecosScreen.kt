@@ -36,7 +36,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.ocarroeletrico.core.common.PromptMode
 import com.ocarroeletrico.core.pricing.CardKind
 import com.ocarroeletrico.core.pricing.TariffResult
 import com.ocarroeletrico.core.pricing.Wallet
@@ -165,11 +164,6 @@ fun PrecosOmieScreen(state: CarroState) {
                     for (tariff in results.take(8)) SimRow(tariff, lang)
                 }
                 Text(stringResource(R.string.simulador_breakdown), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
-                val simQuestion = stringResource(R.string.ai_q_simulador, state.simKwh)
-                val omieContext = stringResource(R.string.ai_context_omie)
-                TextButton(onClick = {
-                    state.ask(simQuestion, PromptMode.Completo, omieContext)
-                }) { Text(stringResource(R.string.simulador_ai)) }
             }
         }
 
@@ -217,16 +211,6 @@ fun PrecosOmieScreen(state: CarroState) {
                     Text(stringResource(R.string.wallet_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Text(stringResource(R.string.wallet_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
-                val walletLabels = state.wallet.all.joinToString(", ") { it.label }
-                val walletQuestion = if (walletLabels.isBlank()) {
-                    stringResource(R.string.ai_q_wallet_empty)
-                } else {
-                    stringResource(R.string.ai_q_wallet, walletLabels)
-                }
-                val walletContext = stringResource(R.string.ai_context_wallet)
-                TextButton(onClick = {
-                    state.ask(walletQuestion, PromptMode.Completo, walletContext)
-                }) { Text(stringResource(R.string.wallet_simulate_ai)) }
             }
         }
         Spacer(Modifier.height(24.dp))
