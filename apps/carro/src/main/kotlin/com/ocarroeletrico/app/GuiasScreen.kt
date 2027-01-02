@@ -2,20 +2,23 @@ package com.ocarroeletrico.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +42,7 @@ import com.ocarroeletrico.core.voltaria.VoltariaSearch
 import com.ocarroeletrico.uikit.AgentIntents
 import com.ocarroeletrico.uikit.BrandCard
 import com.ocarroeletrico.uikit.BrandPalette
+import com.ocarroeletrico.uikit.BrandSearchField
 import com.ocarroeletrico.uikit.LocalBrandColors
 import com.ocarroeletrico.uikit.Mascot
 import com.ocarroeletrico.uikit.MascotBanner
@@ -56,6 +60,7 @@ private fun groupLabel(id: String): Int? = when (id) {
 }
 
 /** Complete mode, tab 3: the Voltaria guides shipped in the APK, searched offline. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GuiasScreen(state: CarroState, lang: String) {
     val bundle = state.bundle
@@ -92,14 +97,15 @@ fun GuiasScreen(state: CarroState, lang: String) {
             stringResource(R.string.guias_title),
             if (bundle.source.date.isNotBlank()) stringResource(R.string.guia_updated, bundle.source.date) else null,
         )
-        OutlinedTextField(
+        BrandSearchField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text(stringResource(R.string.guias_search)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            placeholder = stringResource(R.string.guias_search),
         )
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             FilterChip(selected = group == null, onClick = { group = null }, label = { Text(stringResource(R.string.group_all, bundle.skills.size)) })
             for (g in bundle.groups) {
                 val label = groupLabel(g.id)?.let { stringResource(it) } ?: g.id
@@ -133,6 +139,7 @@ fun GuiasScreen(state: CarroState, lang: String) {
             }
         }
         Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -231,5 +238,6 @@ private fun GuideDetail(state: CarroState, skill: Skill, lang: String) {
             Text(stringResource(R.string.guia_updated, state.bundle.source.date), style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
         }
         Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }

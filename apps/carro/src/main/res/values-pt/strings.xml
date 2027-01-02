@@ -81,13 +81,21 @@
 
     <!-- Complete mode: Stations -->
     <string name="postos_title">Postos</string>
-    <string name="postos_banner_who">Postos PT · com o Ohmi e o Pic</string>
-    <string name="postos_banner_line">Locais do Postos PT. Custo calculado pelo motor único do ohmigo.</string>
-    <string name="postos_search">Localidade, operador ou código (ex: LRA-00156)</string>
+    <string name="postos_search">Localidade, operador ou código</string>
     <string name="filter_cheapest">Mais baratos</string>
-    <string name="filter_free">Livres agora</string>
-    <string name="filter_dc">Rápidos ≥ 50 kW</string>
-    <string name="filter_quest">Falta foto / dúvida</string>
+    <string name="filter_free">Livres</string>
+    <string name="filter_dc">≥ 50 kW</string>
+    <string name="filter_quest">#CaçaAosPostos</string>
+    <string name="postos_view_list">Lista</string>
+    <string name="postos_view_map">Mapa</string>
+    <string name="map_desc">Mapa de postos de carregamento</string>
+    <string name="map_zoom_in">Aproximar</string>
+    <string name="map_zoom_out">Afastar</string>
+    <string name="map_recenter">Centrar mapa</string>
+    <string name="map_offline_tiles">Ruas indisponíveis offline</string>
+    <string name="map_scale_m">%1$d m</string>
+    <string name="map_scale_km">%1$s km</string>
+    <string name="map_open_details">Preços e cartões</string>
     <string name="map_caption">A tua zona é enviada como uma célula fixa de 15 km, nunca a tua posição. GPS só a pedido.</string>
     <string name="station_pay_with_wallet">Com a tua carteira</string>
     <string name="station_other_options">Outras opções neste posto</string>

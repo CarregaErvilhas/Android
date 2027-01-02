@@ -2,22 +2,25 @@ package net.renovaveis.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,6 +42,7 @@ import com.ocarroeletrico.core.voltaria.Skill
 import com.ocarroeletrico.core.voltaria.VoltariaSearch
 import com.ocarroeletrico.uikit.BrandCard
 import com.ocarroeletrico.uikit.BrandPalette
+import com.ocarroeletrico.uikit.BrandSearchField
 import com.ocarroeletrico.uikit.LocalBrandColors
 import com.ocarroeletrico.uikit.Mascot
 import com.ocarroeletrico.uikit.MascotBanner
@@ -59,6 +63,7 @@ private fun renovaveisGroupLabel(id: String): Int? = when (id) {
 }
 
 /** The 25 energy guides of the Renováveis selection, searched offline. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, onOpen: (String?) -> Unit) {
     val bundle = state.bundle
@@ -84,14 +89,15 @@ fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, on
         if (bundle.source.date.isNotBlank()) {
             Text(stringResource(R.string.updated, bundle.source.date), style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
         }
-        OutlinedTextField(
+        BrandSearchField(
             value = query,
             onValueChange = { query = it },
-            placeholder = { Text(stringResource(R.string.search)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            placeholder = stringResource(R.string.search),
         )
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
             FilterChip(selected = group == null, onClick = { group = null }, label = { Text(stringResource(R.string.group_all, bundle.skills.size)) })
             for (g in bundle.groups) {
                 val label = renovaveisGroupLabel(g.id)?.let { stringResource(it) } ?: g.id
@@ -119,6 +125,7 @@ fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, on
             }
         }
         Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -169,6 +176,7 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
             }
         }
         Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -229,6 +237,7 @@ fun RenovaveisApoios(state: RenovaveisState, lang: String, onOpenUrl: (String) -
             }
         }
         Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -277,5 +286,6 @@ fun RenovaveisSobre(state: RenovaveisState, lang: String, onOpenUrl: (String) ->
         }
         Text(stringResource(R.string.about_mascot), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
         Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }

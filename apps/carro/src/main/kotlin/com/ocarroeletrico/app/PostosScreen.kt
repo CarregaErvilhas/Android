@@ -1,29 +1,32 @@
 package com.ocarroeletrico.app
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -55,10 +58,8 @@ import com.ocarroeletrico.uikit.AgentIntents
 import com.ocarroeletrico.uikit.BrandCard
 import com.ocarroeletrico.uikit.BrandListDetail
 import com.ocarroeletrico.uikit.BrandPalette
+import com.ocarroeletrico.uikit.BrandSearchField
 import com.ocarroeletrico.uikit.LocalBrandColors
-import com.ocarroeletrico.uikit.Mascot
-import com.ocarroeletrico.uikit.MascotBanner
-import com.ocarroeletrico.uikit.SectionHeading
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -71,11 +72,13 @@ private data class StationListModel(
 )
 
 /** Complete mode, tab 1: stations from Postos PT, priced by ohmigo's single engine. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val lang = state.lang()
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
+    var viewMode by rememberSaveable { mutableStateOf("list") }
     var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val listState = rememberLazyListState()
     val selectedId = state.selectedStationId
@@ -143,116 +146,167 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
         onBack = { state.selectedStationId = null },
         modifier = Modifier.fillMaxSize(),
         list = {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                item(key = "header") {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        MascotBanner(Mascot.Nap, stringResource(R.string.postos_banner_who), stringResource(R.string.postos_banner_line))
-                        SectionHeading(stringResource(R.string.postos_title), stringResource(R.string.map_caption))
-                        OutlinedTextField(
-                            value = query,
-                            onValueChange = { query = it },
-                            placeholder = { Text(stringResource(R.string.postos_search)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth(),
+            Column(Modifier.fillMaxSize()) {
+                // Compact Material 3 controls: title + List/Map switch, pill search bar, wrapping FlowRow filters.
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.postos_title),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = LocalBrandColors.current.ink,
+                            modifier = Modifier.weight(1f),
                         )
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text(stringResource(R.string.filter_cheapest)) })
-                            FilterChip(selected = filter == "free", onClick = { filter = "free" }, label = { Text(stringResource(R.string.filter_free)) })
-                            FilterChip(selected = filter == "dc", onClick = { filter = "dc" }, label = { Text(stringResource(R.string.filter_dc)) })
-                            FilterChip(selected = filter == "quest", onClick = { filter = "quest"; state.requestMissions() }, label = { Text(stringResource(R.string.filter_quest)) })
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
-                            if (state.position == null) {
-                                Text(stringResource(R.string.location_denied), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.inkMuted)
+                        SingleChoiceSegmentedButtonRow {
+                            val views = listOf("list" to R.string.postos_view_list, "map" to R.string.postos_view_map)
+                            views.forEachIndexed { idx, (id, labelRes) ->
+                                SegmentedButton(
+                                    selected = viewMode == id,
+                                    onClick = { viewMode = id },
+                                    shape = SegmentedButtonDefaults.itemShape(index = idx, count = views.size),
+                                ) { Text(stringResource(labelRes), maxLines = 1) }
                             }
                         }
                     }
-                }
-                if (chargers != null && position != null && state.quoteFailed) {
-                    item(key = "quote_error") {
-                        BrandCard {
-                            Row(
-                                Modifier.fillMaxWidth().padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(stringResource(R.string.error_generic), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.ink, modifier = Modifier.weight(1f))
-                                OutlinedButton(onClick = { state.retryQuote() }) { Text(stringResource(R.string.retry)) }
-                            }
-                        }
+                    BrandSearchField(
+                        value = query,
+                        onValueChange = { query = it },
+                        placeholder = stringResource(R.string.postos_search),
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FilterChip(selected = filter == "all", onClick = { filter = "all" }, label = { Text(stringResource(R.string.filter_cheapest)) })
+                        FilterChip(selected = filter == "free", onClick = { filter = "free" }, label = { Text(stringResource(R.string.filter_free)) })
+                        FilterChip(selected = filter == "dc", onClick = { filter = "dc" }, label = { Text(stringResource(R.string.filter_dc)) })
+                        FilterChip(selected = filter == "quest", onClick = { filter = "quest"; state.requestMissions() }, label = { Text(stringResource(R.string.filter_quest)) })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                        Text(
+                            stringResource(if (state.position == null) R.string.location_denied else R.string.map_caption),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalBrandColors.current.inkMuted,
+                            modifier = Modifier.weight(1f),
+                        )
                     }
                 }
-                if (chargers == null) {
-                    item(key = "offline") {
-                        BrandCard {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(stringResource(if (state.chargersTried) R.string.postos_offline else R.string.postos_loading), color = LocalBrandColors.current.ink)
-                                if (state.chargersTried) {
-                                    OutlinedButton(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
+
+                if (viewMode == "map") {
+                    PostosMapPane(
+                        state = state,
+                        items = stationModel.items,
+                        quoteById = quoteById,
+                        searchQuery = query,
+                        lang = lang,
+                        onLocate = onLocate,
+                        onOpenStation = { id ->
+                            state.selectedStationId = id
+                            state.stationTab = "precos"
+                        },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (chargers != null && position != null && state.quoteFailed) {
+                            item(key = "quote_error") {
+                                BrandCard {
+                                    Row(
+                                        Modifier.fillMaxWidth().padding(14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(stringResource(R.string.error_generic), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.ink, modifier = Modifier.weight(1f))
+                                        OutlinedButton(onClick = { state.retryQuote() }) { Text(stringResource(R.string.retry)) }
+                                    }
                                 }
                             }
                         }
-                    }
-                } else if (!stationModel.ready) {
-                    item(key = "computing") {
-                        BrandCard {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(stringResource(R.string.postos_loading), color = LocalBrandColors.current.ink)
+                        if (chargers == null) {
+                            item(key = "offline") {
+                                BrandCard {
+                                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(stringResource(if (state.chargersTried) R.string.postos_offline else R.string.postos_loading), color = LocalBrandColors.current.ink)
+                                        if (state.chargersTried) {
+                                            OutlinedButton(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
+                                        }
+                                    }
+                                }
+                            }
+                        } else if (!stationModel.ready) {
+                            item(key = "computing") {
+                                BrandCard {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text(stringResource(R.string.postos_loading), color = LocalBrandColors.current.ink)
+                                    }
+                                }
+                            }
+                        } else if (stationModel.totalCount == 0) {
+                            item(key = "empty") {
+                                BrandCard {
+                                    Column(Modifier.padding(14.dp)) {
+                                        Text(
+                                            stringResource(if (tokens.isNotEmpty()) R.string.station_no_results else R.string.station_cell_empty),
+                                            color = LocalBrandColors.current.ink,
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            item(key = "count") {
+                                Text(stringResource(R.string.postos_count, stationModel.totalCount), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
+                            }
+                            items(items = stationModel.items, key = { it.key }) { item ->
+                                when (item) {
+                                    is StationListItem.Single -> StationRow(
+                                        site = item.site,
+                                        siteQuote = quoteById[item.site.id],
+                                        distance = position?.let { metresBetween(it, item.site.at) },
+                                        lang = lang,
+                                        onClick = {
+                                            state.selectedStationId = item.site.id
+                                            state.stationTab = "precos"
+                                        },
+                                    )
+                                    is StationListItem.Group -> StationGroupCard(
+                                        group = item,
+                                        expanded = item.key in expandedGroups,
+                                        quoteById = quoteById,
+                                        position = position,
+                                        lang = lang,
+                                        onToggle = {
+                                            expandedGroups = if (item.key in expandedGroups) expandedGroups - item.key else expandedGroups + item.key
+                                        },
+                                        onSelectStation = { id ->
+                                            state.selectedStationId = id
+                                            state.stationTab = "precos"
+                                        },
+                                    )
+                                }
                             }
                         }
-                    }
-                } else if (stationModel.totalCount == 0) {
-                    item(key = "empty") {
-                        BrandCard {
-                            Column(Modifier.padding(14.dp)) {
-                                Text(
-                                    stringResource(if (tokens.isNotEmpty()) R.string.station_no_results else R.string.station_cell_empty),
-                                    color = LocalBrandColors.current.ink,
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    item(key = "count") {
-                        Text(stringResource(R.string.postos_count, stationModel.totalCount), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
-                    }
-                    items(items = stationModel.items, key = { it.key }) { item ->
-                        when (item) {
-                            is StationListItem.Single -> StationRow(
-                                site = item.site,
-                                siteQuote = quoteById[item.site.id],
-                                distance = position?.let { metresBetween(it, item.site.at) },
-                                lang = lang,
-                                onClick = {
-                                    state.selectedStationId = item.site.id
-                                    state.stationTab = "precos"
-                                },
-                            )
-                            is StationListItem.Group -> StationGroupCard(
-                                group = item,
-                                expanded = item.key in expandedGroups,
-                                quoteById = quoteById,
-                                position = position,
-                                lang = lang,
-                                onToggle = {
-                                    expandedGroups = if (item.key in expandedGroups) expandedGroups - item.key else expandedGroups + item.key
-                                },
-                                onSelectStation = { id ->
-                                    state.selectedStationId = id
-                                    state.stationTab = "precos"
-                                },
-                            )
+                        item(key = "footer") {
+                            Spacer(Modifier.height(24.dp))
+                            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
                         }
                     }
                 }
-                item(key = "footer") { Spacer(Modifier.height(24.dp)) }
             }
         },
         detail = {

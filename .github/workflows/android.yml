@@ -44,14 +44,30 @@ jobs:
           python3 scripts/build-voltaria-bundle.py --check --voltaria voltaria
       - name: Check the Gradle wrapper is Gradle's own
         run: scripts/check-wrapper.sh
-      - name: Core unit tests
-        run: ./gradlew --no-daemon :core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test
-      - name: Build and lint the apps
+      # Cache Gradle wrapper, downloaded dependencies and build cache across runs.
+      # PRs read the main branch cache without mutating it; pushes to main refresh it.
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      # One Gradle invocation avoids 4 cold JVM startups and leverages org.gradle.parallel=true.
+      # On pull requests, prototipo runs initWith(release) (identical R8 + resource shrinking),
+      # so assembleRelease for carro/renovaveis runs only on main pushes (and android-release.yml).
+      - name: Test, lint and build
+        env:
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          ./gradlew --no-daemon :apps:carro:lintRelease :apps:carro:assembleRelease :apps:carro:assemblePrototipo
-          ./gradlew --no-daemon :apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease :apps:renovaveis:assemblePrototipo
-          ./gradlew --no-daemon :apps:cabosolto:lintRelease :apps:cabosolto:assembleRelease
+          tasks=(
+            :core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test
+            :apps:carro:lintRelease :apps:carro:assemblePrototipo
+            :apps:renovaveis:lintRelease :apps:renovaveis:assemblePrototipo
+            :apps:cabosolto:lintRelease :apps:cabosolto:assembleRelease
+          )
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            tasks+=(:apps:carro:assembleRelease :apps:renovaveis:assembleRelease)
+          fi
+          ./gradlew "${tasks[@]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name != 'pull_request'
         with:
           name: ocarroeletrico-apks
           path: |

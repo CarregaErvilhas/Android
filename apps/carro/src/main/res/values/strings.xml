@@ -81,13 +81,21 @@
 
     <!-- Complete mode: Stations -->
     <string name="postos_title">Stations</string>
-    <string name="postos_banner_who">Postos PT · with Ohmi and Pic</string>
-    <string name="postos_banner_line">Stations from Postos PT. Cost calculated by ohmigo\'s single engine.</string>
-    <string name="postos_search">Town, operator or code (e.g. LRA-00156)</string>
+    <string name="postos_search">Town, operator or code</string>
     <string name="filter_cheapest">Cheapest</string>
-    <string name="filter_free">Free now</string>
-    <string name="filter_dc">Fast ≥ 50 kW</string>
-    <string name="filter_quest">Needs photo / answer</string>
+    <string name="filter_free">Free</string>
+    <string name="filter_dc">≥ 50 kW</string>
+    <string name="filter_quest">#CaçaAosPostos</string>
+    <string name="postos_view_list">List</string>
+    <string name="postos_view_map">Map</string>
+    <string name="map_desc">Charging stations map</string>
+    <string name="map_zoom_in">Zoom in</string>
+    <string name="map_zoom_out">Zoom out</string>
+    <string name="map_recenter">Centre map</string>
+    <string name="map_offline_tiles">Street map unavailable offline</string>
+    <string name="map_scale_m">%1$d m</string>
+    <string name="map_scale_km">%1$s km</string>
+    <string name="map_open_details">Prices &amp; cards</string>
     <string name="map_caption">Your area is sent as a fixed 15 km cell, never your position. GPS only on request.</string>
     <string name="station_pay_with_wallet">With your wallet</string>
     <string name="station_other_options">Other options at this station</string>

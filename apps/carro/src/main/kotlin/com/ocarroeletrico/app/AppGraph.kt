@@ -125,6 +125,7 @@ class AppGraph(val app: Application) {
     val ceme = CemeClient(transport)
     val oop = OopClient(transport, cache)
     val liveStatus = LiveStatusStore()
+    val streetMap: StreetMapStore by lazy { StreetMapStore(app) }
 
     private val seed: ByteArray by lazy { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
     val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed, expectedApp = APP_ID) }
@@ -244,7 +245,10 @@ class AppGraph(val app: Application) {
     }
 
     /** Cache sweep on app open (before anything reads the cache). */
-    fun sweepCache() = cache.sweep()
+    fun sweepCache() {
+        cache.sweep()
+        streetMap.sweepExpired()
+    }
 
     companion object {
         /** The app identity in its Voltaria bundle; a bundle for another app is refused. */

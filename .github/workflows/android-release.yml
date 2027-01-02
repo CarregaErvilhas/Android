@@ -111,11 +111,20 @@ jobs:
           python3 scripts/svg-to-vector.py --check
       - name: Check the Gradle wrapper is Gradle's own
         run: scripts/check-wrapper.sh
-      - name: Core unit tests
-        run: ./gradlew --no-daemon :core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test
-      - name: Lint and build O Carro Elétrico
-        if: needs.version.outputs.carro_publish == 'true'
-        run: ./gradlew --no-daemon :apps:carro:lintRelease :apps:carro:assembleRelease
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+      - name: Test, lint and build release APKs
+        env:
+          BUILD_CARRO: ${{ needs.version.outputs.carro_publish }}
+          BUILD_RENOVAVEIS: ${{ needs.version.outputs.renovaveis_publish }}
+        run: |
+          tasks=(:core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test)
+          if [ "$BUILD_CARRO" = "true" ]; then
+            tasks+=(:apps:carro:lintRelease :apps:carro:assembleRelease)
+          fi
+          if [ "$BUILD_RENOVAVEIS" = "true" ]; then
+            tasks+=(:apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease)
+          fi
+          ./gradlew "${tasks[@]}"
       - name: Upload unsigned O Carro Elétrico APK
         if: needs.version.outputs.carro_publish == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -124,9 +133,6 @@ jobs:
           path: apps/carro/build/outputs/apk/release/carro-release-unsigned.apk
           if-no-files-found: error
           retention-days: 1
-      - name: Lint and build Renováveis
-        if: needs.version.outputs.renovaveis_publish == 'true'
-        run: ./gradlew --no-daemon :apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease
       - name: Upload unsigned Renováveis APK
         if: needs.version.outputs.renovaveis_publish == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
