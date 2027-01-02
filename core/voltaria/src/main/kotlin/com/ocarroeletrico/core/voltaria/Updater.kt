@@ -59,7 +59,7 @@ class VoltariaStore(
             val meta = readMeta()
             if (meta.etag != null) runCatching { writeMeta(Meta(null, meta.lastCheckedMs)) }
         }
-        return VoltariaBundleReader.parseGzip(seed, expectedApp)
+        return VoltariaBundleReader.parseAuto(seed, expectedApp)
     }
 
     /**

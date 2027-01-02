@@ -155,6 +155,19 @@ object VoltariaBundleReader {
         return parseJson(gunzip(bytes), expectedApp)
     }
 
+    /**
+     * Reads either a gzipped bundle (`0x1f 0x8b`) or plain UTF-8 JSON. Android's `aapt2` strips
+     * `.gz` and decompresses gzipped asset files when packaging an APK, so APK seeds arrive as raw
+     * JSON while weekly HTTP refreshes arrive gzipped.
+     */
+    fun parseAuto(bytes: ByteArray, expectedApp: String? = null): VoltariaBundle =
+        if (bytes.size >= 2 && bytes[0] == 0x1f.toByte() && bytes[1] == 0x8b.toByte()) {
+            parseGzip(bytes, expectedApp)
+        } else {
+            require(bytes.size <= MAX_BUNDLE_RAW_BYTES) { "bundle too large" }
+            parseJson(String(bytes, Charsets.UTF_8), expectedApp)
+        }
+
     fun parseJson(json: String, expectedApp: String? = null): VoltariaBundle {
         require(json.length <= MAX_BUNDLE_RAW_BYTES) { "bundle too large" }
         val root = Json.parseToJsonElement(json) as? JsonObject ?: throw IllegalArgumentException("bundle is not an object")

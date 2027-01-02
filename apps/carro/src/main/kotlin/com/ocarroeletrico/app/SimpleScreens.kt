@@ -31,7 +31,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ocarroeletrico.core.common.PromptMode
 import com.ocarroeletrico.core.common.metresBetween
+import com.ocarroeletrico.core.network.GridCell15km
 import com.ocarroeletrico.core.network.isSameColocatedGroup
+import com.ocarroeletrico.core.pricing.QuoteCar
 import com.ocarroeletrico.core.pricing.QuoteOption
 import com.ocarroeletrico.core.pricing.SiteQuote
 import com.ocarroeletrico.uikit.BrandCard
@@ -51,7 +53,14 @@ private fun SiteQuote.kwhBilled(): String? = (session?.get("kwhBilled") as? kotl
 
 /** Modo Simples, tab 1: "Precisas de carregar agora?" — one clear answer, no acronyms. */
 @Composable
-fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> Unit, onOpenStation: (String) -> Unit, onOpenGarage: () -> Unit) {
+fun CarregarScreen(
+    state: CarroState,
+    onLocate: () -> Unit,
+    onRetryQuote: () -> Unit,
+    onOpenStation: (String) -> Unit,
+    onOpenPostos: () -> Unit,
+    onOpenGarage: () -> Unit,
+) {
     val lang = state.lang()
     val brand = LocalBrandColors.current
     Column(
@@ -65,30 +74,20 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
         SectionHeading(stringResource(R.string.simple_carregar_title))
 
         val vehicle = state.garage.selectedVehicle
-        if (vehicle == null) {
-            BrandCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.garagem_empty), color = brand.ink)
-                    Button(onClick = onOpenGarage) { Text(stringResource(R.string.garagem_add_catalogue)) }
-                }
-            }
-            return@Column
-        }
-
+        val quoteCar = vehicle?.quoteCar() ?: QuoteCar.DEFAULT
         val pos = state.position
-        if (pos == null) {
-            BrandCard {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.simple_no_quote_yet), color = brand.ink)
-                    Text(stringResource(R.string.location_rationale_body), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
-                    Button(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
-                }
-            }
-            return@Column
-        }
+        val activeCell = state.browseCell ?: pos?.let { GridCell15km.of(it) }
+        val chargers = state.chargers
 
-        val quote = state.quote
-        val ranked = quote?.sites.orEmpty()
+        val activeQuotes = if (activeCell != null && chargers != null) {
+            state.quotesById.values.filter { sq ->
+                val site = chargers.site(sq.siteId)
+                site != null && activeCell.contains(site.lat, site.lon)
+            }
+        } else {
+            state.quotesById.values.toList()
+        }
+        val ranked = activeQuotes
             .filter { it.found && it.best?.total != null && it.status != "outOfOrder" && it.status != "inoperative" }
             .sortedBy { it.best!!.total!! }
         if (ranked.isEmpty()) {
@@ -99,14 +98,27 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
                             Text(stringResource(R.string.postos_offline), color = brand.ink)
                             Button(onClick = { state.retryChargers() }) { Text(stringResource(R.string.retry)) }
                         }
-                        !state.quoteTried -> Text(stringResource(R.string.loading), color = brand.ink)
-                        state.quoteFailed -> {
+                        activeCell != null && activeCell in state.quoteLoadingCells -> {
+                            Text(stringResource(R.string.loading), color = brand.ink)
+                        }
+                        activeCell != null && activeCell in state.quoteFailedCells -> {
                             Text(stringResource(R.string.error_generic), color = brand.ink)
                             Button(onClick = onRetryQuote) { Text(stringResource(R.string.retry)) }
                         }
+                        activeCell == null -> {
+                            Text(stringResource(R.string.simple_no_quote_yet), color = brand.ink)
+                            Text(stringResource(R.string.location_rationale_body), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onOpenPostos, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.simple_browse_map), maxLines = 1) }
+                                OutlinedButton(onClick = onLocate, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.where_am_i), maxLines = 1) }
+                            }
+                        }
                         else -> {
                             Text(stringResource(R.string.simple_no_quote_yet), color = brand.ink)
-                            OutlinedButton(onClick = onLocate) { Text(stringResource(R.string.where_am_i)) }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onOpenPostos, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.simple_browse_map), maxLines = 1) }
+                                OutlinedButton(onClick = onLocate, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.where_am_i), maxLines = 1) }
+                            }
                         }
                     }
                 }
@@ -115,9 +127,21 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
         }
 
         val bestSite = ranked.first()
-        val chargers = state.chargers
         val bestSiteData = chargers?.site(bestSite.siteId)
-        val distance = bestSiteData?.let { metresBetween(pos, it.at) }
+        val distance = if (pos != null && bestSiteData != null) metresBetween(pos, bestSiteData.at) else null
+
+        if (vehicle == null) {
+            BrandCard {
+                Row(
+                    Modifier.fillMaxWidth().padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(stringResource(R.string.station_ref_car_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted, modifier = Modifier.weight(1f))
+                    TextButton(onClick = onOpenGarage) { Text(stringResource(R.string.garagem_title), maxLines = 1) }
+                }
+            }
+        }
 
         BrandCard {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -137,7 +161,7 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.simple_you_will_spend), style = MaterialTheme.typography.labelMedium, color = brand.inkMuted)
                         Text(formatEur(bestSite.best!!.total!!, lang), style = MaterialTheme.typography.headlineMedium, color = brand.ink(BrandPalette.ohmigo))
-                        Text(stringResource(R.string.simple_from_to, vehicle.startPct, vehicle.targetPct), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        Text(stringResource(R.string.simple_from_to, quoteCar.startPct, quoteCar.targetPct), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.simple_time_stopped), style = MaterialTheme.typography.labelMedium, color = brand.inkMuted)
@@ -193,7 +217,7 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(site.stationName(site.siteId), style = MaterialTheme.typography.titleMedium, color = brand.ink)
-                            val d = chargers?.site(site.siteId)?.let { metresBetween(pos, it.at) }
+                            val d = if (pos != null) chargers?.site(site.siteId)?.let { metresBetween(pos, it.at) } else null
                             val meta = buildList {
                                 if (d != null) add(if (d < 1000) stringResource(R.string.simple_km_away_m, d.roundToInt()) else stringResource(R.string.simple_km_away, formatDecimal(d / 1000.0, 1, lang)))
                                 site.minutes()?.let { add(stringResource(R.string.simple_minutes, it)) }

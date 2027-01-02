@@ -82,6 +82,7 @@ import com.ocarroeletrico.core.common.metresBetween
 import com.ocarroeletrico.core.network.BaseMap
 import com.ocarroeletrico.core.network.Centre
 import com.ocarroeletrico.core.network.ChargerSite
+import com.ocarroeletrico.core.network.GridCell15km
 import com.ocarroeletrico.core.network.STREETS_M
 import com.ocarroeletrico.core.network.StationListItem
 import com.ocarroeletrico.core.network.Streets
@@ -93,6 +94,7 @@ import com.ocarroeletrico.uikit.LocalBrandColors
 import com.ocarroeletrico.uikit.SiteAccent
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
@@ -108,6 +110,7 @@ private const val DEFAULT_LOCAL_M = 3_000.0
 private const val MIN_RADIUS_M = 300.0
 private const val MAX_RADIUS_M = 300_000.0
 private const val MAX_STREETS_RADIUS_M = 5_000.0
+private const val MAX_AUTO_QUOTE_RADIUS_M = 12_000.0
 private const val MAX_STREET_BLOCKS = 4
 private const val CLUSTER_ZOOM_THRESHOLD_M = 500.0
 private const val MAX_A11Y_PIN_ACTIONS = 25
@@ -373,6 +376,15 @@ fun PostosMapPane(
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var rendered by remember { mutableStateOf<RenderedMap?>(null) }
 
+    // Automatically quote the canonical 15 km cell at the map center when zoomed to town level so
+    // prices and live status populate without requiring GPS.
+    LaunchedEffect(mapState.centerLat, mapState.centerLon, mapState.radiusMetres) {
+        if (mapState.radiusMetres <= MAX_AUTO_QUOTE_RADIUS_M) {
+            delay(450)
+            state.browseCell = GridCell15km.of(mapState.centerLat, mapState.centerLon)
+        }
+    }
+
     LaunchedEffect(Unit) {
         baseMap = state.graph.streetMap.baseMap()
     }
@@ -533,7 +545,9 @@ fun PostosMapPane(
             mapState.selectedSiteIds = emptyList()
         } else {
             // Single station, grouped station, or inseparable co-located cluster at max zoom.
-            mapState.selectedSiteIds = hit.items.flatMap { it.allSites() }.map { it.id }.distinct()
+            val sites = hit.items.flatMap { it.allSites() }
+            mapState.selectedSiteIds = sites.map { it.id }.distinct()
+            sites.firstOrNull()?.let { state.browseCell = GridCell15km.of(it.at) }
         }
     }
 

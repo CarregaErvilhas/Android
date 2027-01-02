@@ -48,9 +48,10 @@ import com.ocarroeletrico.core.network.GridCell15km
 import com.ocarroeletrico.core.oop.CommentPage
 import com.ocarroeletrico.core.oop.Place
 import com.ocarroeletrico.core.pricing.Garage
+import com.ocarroeletrico.core.pricing.QuoteCar
 import com.ocarroeletrico.core.pricing.QuoteResponse
 import com.ocarroeletrico.core.pricing.SimulateResponse
-import com.ocarroeletrico.core.pricing.Vehicle
+import com.ocarroeletrico.core.pricing.SiteQuote
 import com.ocarroeletrico.core.pricing.Wallet
 import com.ocarroeletrico.core.voltaria.VoltariaBundle
 import com.ocarroeletrico.uikit.AgentIntents
@@ -69,7 +70,10 @@ import com.ocarroeletrico.uikit.NavDest
 import com.ocarroeletrico.uikit.ProfileSheetContent
 import com.ocarroeletrico.uikit.VehicleChipItem
 import com.ocarroeletrico.uikit.applyThemeMode
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,10 +100,17 @@ class CarroState(val graph: AppGraph) {
     var chargersLoading by mutableStateOf(false)
     var chargersRequest by mutableStateOf(0)
 
-    var quote by mutableStateOf<QuoteResponse?>(null)
-    var quoteTried by mutableStateOf(false)
-    var quoteFailed by mutableStateOf(false)
-    var quoteKey by mutableStateOf<String?>(null)
+    var quotesById by mutableStateOf<Map<String, SiteQuote>>(emptyMap())
+    var quotedCells by mutableStateOf<Set<GridCell15km>>(emptySet())
+    var quoteLoadingCells by mutableStateOf<Set<GridCell15km>>(emptySet())
+    var quoteFailedCells by mutableStateOf<Set<GridCell15km>>(emptySet())
+    var quotedChunks by mutableStateOf<Set<String>>(emptySet())
+    var quoteLoadingChunks by mutableStateOf<Set<String>>(emptySet())
+    var quoteFailedChunks by mutableStateOf<Set<String>>(emptySet())
+    var quoteLoadingSiteId by mutableStateOf<String?>(null)
+    var quoteFailedSiteIds by mutableStateOf<Set<String>>(emptySet())
+    var browseCell by mutableStateOf<GridCell15km?>(null)
+    var quoteParamsKey by mutableStateOf<String?>(null)
     var quoteRequest by mutableStateOf(0)
 
     var omie by mutableStateOf(OmieSnapshot())
@@ -137,8 +148,11 @@ class CarroState(val graph: AppGraph) {
         aiOpen = true
     }
 
-    /** Retries the quote without needing a new position (the same coordinates used to skip it). */
+    /** Retries failed cell and station-chunk quotes without needing a new position. */
     fun retryQuote() {
+        quoteFailedCells = emptySet()
+        quoteFailedChunks = emptySet()
+        quoteFailedSiteIds = emptySet()
         quoteRequest++
     }
 
@@ -264,13 +278,10 @@ private data class DiskState(
     val update: AppUpdate,
 )
 
-/** Identity of a quote request: keyed on the canonical 15 km cell so GPS jitter never refetches. */
-private fun quoteKeyOf(cell: GridCell15km?, vehicle: Vehicle?, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
-    if (cell == null || vehicle == null || chargers == null) return null
-    return listOf(
-        cell.x, cell.y, chargers.sites.size, vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
-        vehicle.acKw, vehicle.dcKw, vehicle.volts, vehicle.connectors, vehicle.curve, wallet.myTariffIds(), lang,
-    ).joinToString("|")
+/** Identity of the quote parameters (car, wallet, language, charger catalogue); changing it clears cached cell quotes. */
+private fun quoteParamsKeyOf(car: QuoteCar, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
+    if (chargers == null) return null
+    return listOf(chargers.sites.size, car, wallet.myTariffIds(), lang).joinToString("|")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -296,21 +307,26 @@ fun CarroRoot(graph: AppGraph) {
         val brand = LocalBrandColors.current
         val mode = state.mode ?: AppMode.Simple
         var tab by rememberSaveable { mutableStateOf(if (mode == AppMode.Simple) "carregar" else "postos") }
+        var postosViewMode by rememberSaveable { mutableStateOf("list") }
         var drillOrigin by rememberSaveable { mutableStateOf<String?>(null) }
         var sheet by remember { mutableStateOf<String?>(null) }
         var showAbout by rememberSaveable { mutableStateOf(false) }
 
         // Location is asked only when the person taps "Perto de mim".
+        fun applyExplicitPosition(point: Point) {
+            state.position = point
+            state.browseCell = null
+        }
         fun fetchFresh() {
             state.locating = true
             requestFreshLocation(context) { point ->
-                if (point != null) state.position = point
+                if (point != null) applyExplicitPosition(point)
                 state.locating = false
             }
         }
         val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
             if (grants.values.any { it }) {
-                lastKnown(context)?.let { state.position = it }
+                lastKnown(context)?.let(::applyExplicitPosition)
                 fetchFresh()
             }
         }
@@ -320,8 +336,7 @@ fun CarroRoot(graph: AppGraph) {
                 return
             }
             // A recent cached fix answers at once; otherwise (or as well) ask for a fresh foreground fix.
-            val cached = lastKnown(context)
-            if (cached != null) state.position = cached
+            lastKnown(context)?.let(::applyExplicitPosition)
             fetchFresh()
         }
 
@@ -374,10 +389,10 @@ fun CarroRoot(graph: AppGraph) {
             }
         }
 
-        // Chargers: downloaded whole into RAM when the Complete mode or a location needs them.
-        // Including chargersLoading in keys guarantees a cancelled in-flight load restarts cleanly after rotation.
-        LaunchedEffect(mode, state.position, state.chargersRequest, state.chargersLoading) {
-            if ((mode == AppMode.Complete || state.position != null) && state.chargers == null && !state.chargersTried && !state.chargersLoading) {
+        // Chargers: downloaded whole into RAM on open regardless of mode or GPS so maps, search
+        // and station details never depend on location permission.
+        LaunchedEffect(state.chargersRequest, state.chargersLoading) {
+            if (state.chargers == null && !state.chargersTried && !state.chargersLoading) {
                 state.chargersLoading = true
                 try {
                     val loaded = withContext(Dispatchers.IO) { graph.loadChargers() }
@@ -389,37 +404,169 @@ fun CarroRoot(graph: AppGraph) {
             }
         }
 
-        // Quote for the canonical 15 km cell batch around the person (never the position itself).
-        // Keyed on the canonical cell and quote inputs (never raw lat/lon) so GPS jitter within
-        // the same 15 km cell never cancels or refetches the quote.
-        val quoteCell = state.position?.let { GridCell15km.of(it) }
-        val quoteVehicle = state.garage.selectedVehicle
-        val quoteKey = quoteKeyOf(quoteCell, quoteVehicle, state.chargers, state.wallet, lang)
-        LaunchedEffect(quoteKey, state.quoteRequest) {
-            val cell = quoteCell
-            val chargers = state.chargers
-            val vehicle = quoteVehicle
-            if (quoteKey != state.quoteKey) {
-                state.quoteKey = quoteKey
-                state.quote = null
-                state.quoteTried = false
-                state.quoteFailed = false
+        // Canonical 15 km cell quoting — works with zero GPS (from opened station, map viewport or
+        // search) and with an empty garage (using QuoteCar.DEFAULT). Always sends canonical 25-site
+        // chunks from GridCell15km.batches, never coordinates or an isolated station id.
+        val activeQuoteCar = state.garage.selectedVehicle?.quoteCar() ?: QuoteCar.DEFAULT
+        val paramsKey = quoteParamsKeyOf(activeQuoteCar, state.chargers, state.wallet, lang)
+        val inFlightChunks = remember { mutableMapOf<String, Deferred<QuoteResponse?>>() }
+        val cellLoadingOwners = remember { mutableMapOf<GridCell15km, Long>() }
+        val siteLoadingOwner = remember { longArrayOf(0L) }
+        val loadSeq = remember { longArrayOf(0L) }
+
+        fun syncQuoteParams(key: String?) {
+            if (key != state.quoteParamsKey) {
+                inFlightChunks.values.forEach { it.cancel() }
+                inFlightChunks.clear()
+                cellLoadingOwners.clear()
+                siteLoadingOwner[0] = 0L
+                state.quoteParamsKey = key
+                state.quotesById = emptyMap()
+                state.quotedCells = emptySet()
+                state.quoteLoadingCells = emptySet()
+                state.quoteFailedCells = emptySet()
+                state.quotedChunks = emptySet()
+                state.quoteLoadingChunks = emptySet()
+                state.quoteFailedChunks = emptySet()
+                state.quoteLoadingSiteId = null
+                state.quoteFailedSiteIds = emptySet()
             }
-            if (cell == null || chargers == null || vehicle == null || quoteKey == null) return@LaunchedEffect
-            val batches = GridCell15km.batches(chargers.sites, cell)
+        }
+        LaunchedEffect(paramsKey) {
+            syncQuoteParams(paramsKey)
+        }
+
+        fun chunkKeyOf(cell: GridCell15km, chunk: List<String>): String =
+            "${cell.x}:${cell.y}:${chunk.first()}"
+
+        suspend fun quoteCanonicalChunk(
+            cell: GridCell15km,
+            chunk: List<String>,
+            keySnapshot: String,
+            siteIdForUi: String? = null,
+        ): Boolean {
+            if (chunk.isEmpty()) return true
+            val ck = chunkKeyOf(cell, chunk)
+            if (ck in state.quotedChunks) return true
+            val flightKey = "$keySnapshot|$ck"
+            val existing = inFlightChunks[flightKey]
+            val deferred = if (existing != null && existing.isActive) {
+                existing
+            } else {
+                state.quoteLoadingChunks = state.quoteLoadingChunks + ck
+                lateinit var job: Deferred<QuoteResponse?>
+                job = scope.async(Dispatchers.IO) {
+                    var reply: QuoteResponse? = null
+                    try {
+                        reply = graph.quoteFor(chunk, activeQuoteCar, state.wallet, lang)
+                        reply
+                    } finally {
+                        withContext(NonCancellable + Dispatchers.Main.immediate) {
+                            if (inFlightChunks[flightKey] === job) {
+                                inFlightChunks.remove(flightKey)
+                                if (state.quoteParamsKey == keySnapshot) {
+                                    state.quoteLoadingChunks = state.quoteLoadingChunks - ck
+                                    val done = reply
+                                    if (done != null) {
+                                        if (done.sites.isNotEmpty()) {
+                                            val merged = HashMap<String, SiteQuote>(state.quotesById.size + done.sites.size)
+                                            merged.putAll(state.quotesById)
+                                            for (s in done.sites) merged[s.siteId] = s
+                                            state.quotesById = merged
+                                        }
+                                        state.quotedChunks = state.quotedChunks + ck
+                                        state.quoteFailedChunks = state.quoteFailedChunks - ck
+                                    } else {
+                                        state.quoteFailedChunks = state.quoteFailedChunks + ck
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                inFlightChunks[flightKey] = job
+                job
+            }
+            val siteToken = if (siteIdForUi != null) {
+                val t = ++loadSeq[0]
+                siteLoadingOwner[0] = t
+                state.quoteLoadingSiteId = siteIdForUi
+                state.quoteFailedSiteIds = state.quoteFailedSiteIds - siteIdForUi
+                t
+            } else {
+                0L
+            }
+            return try {
+                val reply = deferred.await()
+                if (state.quoteParamsKey != keySnapshot) return false
+                if (reply != null) {
+                    true
+                } else {
+                    if (siteIdForUi != null) state.quoteFailedSiteIds = state.quoteFailedSiteIds + siteIdForUi
+                    false
+                }
+            } finally {
+                if (siteIdForUi != null && siteLoadingOwner[0] == siteToken && state.quoteParamsKey == keySnapshot) {
+                    state.quoteLoadingSiteId = null
+                }
+            }
+        }
+
+        // Priority 1: immediately quote the canonical 25-site chunk of any opened station detail,
+        // even in dense Lisbon/Porto cells that have more than 8 chunks (>200 stations).
+        LaunchedEffect(state.selectedStationId, paramsKey, state.quoteRequest) {
+            val siteId = state.selectedStationId ?: return@LaunchedEffect
+            val chargers = state.chargers ?: return@LaunchedEffect
+            val keySnapshot = paramsKey ?: return@LaunchedEffect
+            syncQuoteParams(keySnapshot)
+            if (siteId in state.quotesById || siteId in state.quoteFailedSiteIds) return@LaunchedEffect
+            val site = chargers.site(siteId) ?: return@LaunchedEffect
+            val cell = GridCell15km.of(site.at)
+            val chunk = GridCell15km.batches(chargers.sites, cell).firstOrNull { siteId in it } ?: return@LaunchedEffect
+            quoteCanonicalChunk(cell, chunk, keySnapshot, siteIdForUi = siteId)
+        }
+
+        // Priority 2: progressively quote up to 8 canonical 25-site chunks for the active cell
+        // (browsed map/search, optional GPS, or opened station's cell), awaiting shared in-flight chunks
+        // and marking the cell complete only when every intended chunk succeeds.
+        val selectedSiteCell = state.selectedStationId?.let { state.chargers?.site(it)?.at }?.let { GridCell15km.of(it) }
+        val areaCell = state.browseCell ?: state.position?.let { GridCell15km.of(it) } ?: selectedSiteCell
+        LaunchedEffect(areaCell, paramsKey, state.quoteRequest) {
+            val cell = areaCell ?: return@LaunchedEffect
+            val chargers = state.chargers ?: return@LaunchedEffect
+            val keySnapshot = paramsKey ?: return@LaunchedEffect
+            syncQuoteParams(keySnapshot)
+            if (cell in state.quotedCells || cell in state.quoteFailedCells) return@LaunchedEffect
+            val batches = GridCell15km.batches(chargers.sites, cell).take(8)
             if (batches.isEmpty()) {
-                state.quote = null
-                state.quoteTried = true
-                state.quoteFailed = false
+                state.quotedCells = state.quotedCells + cell
                 return@LaunchedEffect
             }
-            val result = withContext(Dispatchers.IO) {
-                runCatching { graph.quoteCellBatches(batches, vehicle.quoteCar(), state.wallet, lang) }.getOrNull()
+            val cellToken = ++loadSeq[0]
+            cellLoadingOwners[cell] = cellToken
+            state.quoteLoadingCells = state.quoteLoadingCells + cell
+            try {
+                var allOk = true
+                for (chunk in batches) {
+                    if (!quoteCanonicalChunk(cell, chunk, keySnapshot)) {
+                        allOk = false
+                    }
+                }
+                if (state.quoteParamsKey != keySnapshot) return@LaunchedEffect
+                if (allOk) {
+                    state.quotedCells = state.quotedCells + cell
+                    state.quoteFailedCells = state.quoteFailedCells - cell
+                } else {
+                    state.quoteFailedCells = state.quoteFailedCells + cell
+                }
+            } finally {
+                if (cellLoadingOwners[cell] == cellToken) {
+                    cellLoadingOwners.remove(cell)
+                    if (state.quoteParamsKey == keySnapshot) {
+                        state.quoteLoadingCells = state.quoteLoadingCells - cell
+                    }
+                }
             }
-            if (state.quoteKey != quoteKey) return@LaunchedEffect
-            state.quote = result
-            state.quoteFailed = result == null
-            state.quoteTried = true
         }
 
         // OMIE only when its screens are open.
@@ -559,11 +706,21 @@ fun CarroRoot(graph: AppGraph) {
                                     state.stationTab = "precos"
                                     tab = "postos"
                                 },
+                                onOpenPostos = {
+                                    drillOrigin = "carregar"
+                                    postosViewMode = "map"
+                                    tab = "postos"
+                                },
                                 onOpenGarage = { sheet = "garage" },
                             )
                             "boa_hora" -> BoaHoraScreen(state, onOpenPrecos = { drillOrigin = "boa_hora"; tab = "precos" })
                             "duvidas" -> DuvidasScreen(state, onOpenGuide = { slug -> drillOrigin = "duvidas"; tab = "guias"; state.openGuideSlug = slug })
-                            "postos" -> PostosScreen(state, onLocate = ::locate)
+                            "postos" -> PostosScreen(
+                                state,
+                                viewMode = postosViewMode,
+                                onViewModeChange = { postosViewMode = it },
+                                onLocate = ::locate,
+                            )
                             "precos" -> PrecosOmieScreen(state)
                             "guias" -> GuiasScreen(state, lang)
                             "comunidade" -> ComunidadeScreen(state, onOpenPhoto = { sheet = "photo" }, onOpenUrl = { url -> AgentIntents.openWeb(context, url) })

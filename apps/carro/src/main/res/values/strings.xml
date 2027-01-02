@@ -36,7 +36,8 @@
     <string name="simple_minutes">%1$d min</string>
     <string name="simple_cheapest">Cheapest</string>
     <string name="simple_no_account">No account or card</string>
-    <string name="simple_no_quote_yet">No price yet for your area. Allow location or search in Stations.</string>
+    <string name="simple_no_quote_yet">Choose an area on the map or tap Near me to see live prices.</string>
+    <string name="simple_browse_map">Open map</string>
     <string name="simple_other_options">Other simple options near you</string>
     <string name="simple_explain_ai">Explain this charge without acronyms in an AI app</string>
     <string name="simple_open_station">See station and prices</string>
@@ -108,6 +109,7 @@
     <string name="station_other_options">Other options at this station</string>
     <string name="station_saving_outside">Outside your wallet you would save €%1$s</string>
     <string name="station_no_price">No price available for this station right now.</string>
+    <string name="station_ref_car_note" formatted="false">Estimated for a reference EV (60 kWh, 20–80%). Pick your car in Garage for exact figures.</string>
     <string name="station_not_found">Station not in the network model.</string>
     <string name="station_tab_prices">Prices</string>
     <string name="station_tab_comments">Comments</string>
