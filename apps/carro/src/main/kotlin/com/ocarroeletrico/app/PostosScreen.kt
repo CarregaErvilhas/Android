@@ -29,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,7 +60,15 @@ import com.ocarroeletrico.uikit.Mascot
 import com.ocarroeletrico.uikit.MascotBanner
 import com.ocarroeletrico.uikit.SectionHeading
 import com.ocarroeletrico.uikit.StatusPill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+
+private data class StationListModel(
+    val totalCount: Int = 0,
+    val items: List<StationListItem> = emptyList(),
+    val ready: Boolean = false,
+)
 
 /** Complete mode, tab 1: stations from Postos PT, priced by ohmigo's single engine. */
 @Composable
@@ -72,10 +81,61 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val selectedId = state.selectedStationId
 
     val chargers = state.chargers
-    val searchIndex = remember(chargers) {
-        chargers?.sites?.associate { site ->
-            site.id to VoltariaSearch.normalize(listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" "))
-        }.orEmpty()
+    val quoteById = remember(state.quote) { state.quote?.sites?.associateBy { it.siteId }.orEmpty() }
+    val position = state.position
+    val cell = remember(position) { position?.let { GridCell15km.of(it) } }
+    val missionIds = remember(state.missions) { state.missions.orEmpty().map { it.id }.toSet() }
+    val tokens = remember(query) { VoltariaSearch.tokens(query) }
+    val searchIndex by produceState(initialValue = emptyMap<String, String>(), key1 = chargers) {
+        value = if (chargers == null) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.Default) {
+                chargers.sites.associate { site ->
+                    site.id to VoltariaSearch.normalize(
+                        listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" ")
+                    )
+                }
+            }
+        }
+    }
+    val stationModel by produceState(
+        initialValue = StationListModel(),
+        keys = arrayOf(chargers, searchIndex, tokens, cell, filter, quoteById, position, missionIds),
+    ) {
+        if (chargers == null) {
+            value = StationListModel(ready = false)
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            var pool: List<ChargerSite> = when {
+                tokens.isNotEmpty() -> chargers.sites.filter { site ->
+                    val haystack = searchIndex[site.id].orEmpty()
+                    tokens.all { haystack.contains(it) }
+                }
+                cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
+                else -> chargers.sites
+            }
+            pool = when (filter) {
+                // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
+                "free" -> pool.filter { quoteById[it.id]?.status == "available" }
+                "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
+                "quest" -> pool.filter { it.id in missionIds }
+                else -> pool
+            }
+            val sorted = when (filter) {
+                "cheapest", "all" -> pool.sortedWith(
+                    compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
+                        .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                        .thenBy { it.id }
+                )
+                else -> pool.sortedWith(
+                    compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                        .thenBy { it.id }
+                )
+            }
+            StationListModel(totalCount = sorted.size, items = groupColocatedStations(sorted), ready = true)
+        }
     }
 
     BrandListDetail(
@@ -83,45 +143,6 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
         onBack = { state.selectedStationId = null },
         modifier = Modifier.fillMaxSize(),
         list = {
-            val quoteById = state.quote?.sites?.associateBy { it.siteId }.orEmpty()
-            val position = state.position
-            val cell = position?.let { GridCell15km.of(it) }
-            val missionIds = state.missions.orEmpty().map { it.id }.toSet()
-            val tokens = VoltariaSearch.tokens(query)
-
-            val sorted: List<ChargerSite> = if (chargers == null) {
-                emptyList()
-            } else {
-                var pool: List<ChargerSite> = when {
-                    tokens.isNotEmpty() -> chargers.sites.filter { site ->
-                        val haystack = searchIndex[site.id].orEmpty()
-                        tokens.all { haystack.contains(it) }
-                    }
-                    cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
-                    else -> chargers.sites
-                }
-                pool = when (filter) {
-                    // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
-                    "free" -> pool.filter { quoteById[it.id]?.status == "available" }
-                    "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
-                    "quest" -> pool.filter { it.id in missionIds }
-                    else -> pool
-                }
-                when (filter) {
-                    "cheapest", "all" -> pool.sortedWith(
-                        compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
-                            .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
-                            .thenBy { it.id }
-                    )
-                    else -> pool.sortedWith(
-                        compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
-                            .thenBy { it.id }
-                    )
-                }
-            }
-
-            val listItems = remember(sorted) { groupColocatedStations(sorted) }
-
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -179,7 +200,15 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                             }
                         }
                     }
-                } else if (sorted.isEmpty()) {
+                } else if (!stationModel.ready) {
+                    item(key = "computing") {
+                        BrandCard {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(stringResource(R.string.postos_loading), color = LocalBrandColors.current.ink)
+                            }
+                        }
+                    }
+                } else if (stationModel.totalCount == 0) {
                     item(key = "empty") {
                         BrandCard {
                             Column(Modifier.padding(14.dp)) {
@@ -192,9 +221,9 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     }
                 } else {
                     item(key = "count") {
-                        Text(stringResource(R.string.postos_count, sorted.size), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
+                        Text(stringResource(R.string.postos_count, stationModel.totalCount), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
                     }
-                    items(items = listItems, key = { it.key }) { item ->
+                    items(items = stationModel.items, key = { it.key }) { item ->
                         when (item) {
                             is StationListItem.Single -> StationRow(
                                 site = item.site,
