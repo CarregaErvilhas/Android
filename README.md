@@ -23,7 +23,7 @@ One monorepo, three apps for drivers and homes in Portugal, sharing the same pla
 | `core/oop` | Plain Kotlin. olh'o'posto station detail and comments loaded only on open, `#CaçaAosPostos` missions, photo cleaning (`PhotoFile`, `Mosaic`, `Sending`, `Answering`). |
 | `ui-kit` | Compose Material 3 Adaptive: theme (system/light/dark + high contrast), Nunito, the 9 mascots as vectors 56–76 dp, swipeable vehicle chip, `NavigationSuiteScaffold` + `ListDetailPaneScaffold`, `KeystoreVault` (StrongBox → TEE), `AgentLauncherSheet`, `DirectUpdater`. |
 | `apps/*` | The three apps. |
-| `scripts/` | `build-voltaria-bundle.py` (builds the seed from `voltaria/`), `check-wrapper.sh`, `check-structure.py`, `new-key.sh` (creates a per-app signing key and uploads it to GitHub). |
+| `scripts/` | `build-voltaria-bundle.py` (builds the seed from `voltaria/`), `svg-to-vector.py`, `check-wrapper.sh`, `check-structure.py`, `release-version.sh`, `new-key.sh` (creates a per-app signing key and uploads it to GitHub). |
 
 ## Decisions
 
@@ -55,21 +55,25 @@ python3 scripts/check-structure.py
 python3 scripts/build-voltaria-bundle.py --check
 ```
 
-## Signing
+## Signing and releases
 
 Each app has its own release key, kept out of this repository (`*.p12`, `*.jks` and `*.keystore` are
 git-ignored) and stored in its own `main`-only GitHub Actions environment (`android-release-<app>`):
 
-| App | Key | Environment | Note |
-| --- | --- | --- | --- |
-| O Carro Elétrico (`carro`) | `carro.p12` | `android-release-carro` | New key: run `scripts/new-key.sh carro` once on your own computer before the first release. |
-| Renováveis (`renovaveis`) | `renovaveis.p12` | `android-release-renovaveis` | New key: run `scripts/new-key.sh renovaveis` once on your own computer before the first release. |
-| Cabo Solto (`cabosolto`) | `cabosolto.p12` | `android-release-cabosolto` | **Must be the existing Cabo Solto key** (`new-key.sh` refuses `cabosolto`). Phones only accept an update signed with the same key as the installed app. |
+| App | Key | Environment | Release tag & asset | Status |
+| --- | --- | --- | --- | --- |
+| O Carro Elétrico (`carro`) | `carro.p12` | `android-release-carro` | `carro-vX.Y.Z` (`ocarroeletrico.apk` + `.sha256`) | Environment provisioned; published by `.github/workflows/android-release.yml`. |
+| Renováveis (`renovaveis`) | `renovaveis.p12` | `android-release-renovaveis` | `renovaveis-vX.Y.Z` (`renovaveis.apk` + `.sha256`) | Environment provisioned; published by `.github/workflows/android-release.yml`. |
+| Cabo Solto (`cabosolto`) | `cabosolto.p12` | `android-release-cabosolto` | `cabosolto-vX.Y.Z` (future) | **Excluded until ported above `0.9.0`.** Must reuse the existing Cabo Solto key (`new-key.sh` refuses `cabosolto`). |
 
-There are no signing keys in the repository or in CI yet: `android.yml` builds and lints unsigned
-release APKs for testing. Release workflows will sign with `zipalign`/`apksigner` outside Gradle, as
-Cabo Solto does today, and will check the certificate SHA-256 before publishing. When a key is lost,
-everyone has to uninstall and start again; keep a backup in a password manager and one other place.
+`.github/workflows/android-release.yml` runs on pushes to `main` touching
+`apps/carro/build.gradle.kts` or `apps/renovaveis/build.gradle.kts`, and via `workflow_dispatch`
+(`carro`, `renovaveis` or `both`). An unprivileged `build` job runs all checks, tests, lint and
+`assembleRelease`, and uploads unsigned APKs for one day. Isolated per-app `publish-*` jobs
+(zero checkout, zero Gradle, zero third-party code) verify 16 KB page alignment (`zipalign -c -P 16 4`),
+sign with `apksigner`, verify `ANDROID_CERT_SHA256`, attest the APK with `actions/attest`, and publish
+the GitHub release. When a key is lost, everyone has to uninstall and start again; keep a backup in a
+password manager and one other place.
 
 ## Licences
 

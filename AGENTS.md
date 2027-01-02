@@ -17,7 +17,7 @@ Monorepo for the group's Android apps: **O Carro Elétrico** (`apps/carro`), **C
 | `apps/carro/` | Mega app `com.ocarroeletrico.app`. |
 | `apps/cabosolto/` | `#CaçaAosPostos` app `com.ocarroeletrico.cabosolto` (same id and signing key as the old app). |
 | `apps/renovaveis/` | Energy at home `net.renovaveis.app`, no location, no LiteRT. |
-| `scripts/` | `build-voltaria-bundle.py`, `check-wrapper.sh`, `check-structure.py`. |
+| `scripts/` | `build-voltaria-bundle.py`, `svg-to-vector.py`, `check-wrapper.sh`, `check-structure.py`, `release-version.sh`, `new-key.sh`. |
 
 ## Rules
 
@@ -48,3 +48,12 @@ With JDK 17 and the Android SDK (platform 37):
 ```
 
 CI runs the same in `.github/workflows/android.yml`.
+
+## Releases
+
+`.github/workflows/android-release.yml` builds and signs `carro` (`carro-vX.Y.Z`, `ocarroeletrico.apk`) and `renovaveis` (`renovaveis-vX.Y.Z`, `renovaveis.apk`) independently on `main` (via `apps/<app>/build.gradle.kts` push or `workflow_dispatch`):
+
+- `scripts/release-version.sh <app>` validates `appVersion` (`X.Y.Z`, `Y`/`Z <= 99`) and refuses duplicates or downgrades against `<app>-v*` releases.
+- Signing keys live only in `main`-only environments (`android-release-carro`, `android-release-renovaveis`, provisioned with `ANDROID_KEYSTORE`, `ANDROID_KEYSTORE_PASSWORD` and `ANDROID_CERT_SHA256`).
+- The isolated `publish-carro` and `publish-renovaveis` jobs run zero Gradle or third-party code: they verify 16 KB alignment (`zipalign -c -P 16 4`), sign with `apksigner`, check `ANDROID_CERT_SHA256`, attest with `actions/attest` and publish the release.
+- `apps/cabosolto` stays excluded until the trip service is ported and `appVersion` rises above `0.9.0`.
