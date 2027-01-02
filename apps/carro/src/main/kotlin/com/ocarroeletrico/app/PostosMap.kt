@@ -446,6 +446,12 @@ fun PostosMapPane(
                 val streetsList = req.around.streets
                 val streetsMissing = req.around.missing
                 val currentBase = req.baseMap
+                val renderScale = (renderVp.pxPerMetre / req.viewport.pxPerMetre).coerceIn(0.25f, 1f)
+                val renderDensity = if (renderScale < 0.999f) {
+                    Density(density.density * renderScale, density.fontScale)
+                } else {
+                    density
+                }
                 rendered = withContext(Dispatchers.Default) {
                     val ground = currentBase?.around(
                         renderVp.centerLat,
@@ -456,7 +462,7 @@ fun PostosMapPane(
                     )?.let { bm ->
                         if (streetsList.isEmpty() || streetsMissing) bm else BaseMap(bm.towns, emptyList())
                     }
-                    renderMapBitmap(renderVp, ground, streetsList, req.palette, density, fontResolver, req.townStyle)
+                    renderMapBitmap(renderVp, ground, streetsList, req.palette, renderDensity, fontResolver, req.townStyle)
                 }
             }
     }

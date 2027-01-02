@@ -297,7 +297,7 @@
     <string name="ai_q_duvidas">What do I need to know to charge an electric car at home and on the street?</string>
     <string name="ai_q_precos">What is the difference between a fixed CEME tariff and one indexed to OMIE?</string>
     <string name="ai_q_simulador">Compare a fixed CEME tariff with one indexed to OMIE for %1$d kWh per charge in Portugal.</string>
-    <string name="ai_q_wallet">With these cards (%1$s), which is cheapest to charge at home and on the street in Portugal?</string>
+    <string name="ai_q_wallet">With these cards (%1$s), which is cheapest for a %2$d kWh charge in Portugal?</string>
     <string name="ai_q_station">Station %1$s in %2$s. %3$s</string>
     <string name="ai_q_guias">What does Portuguese law say about charging an electric car at home?</string>
     <string name="ai_q_comunidade">How can I help the olh\'o\'posto community?</string>

@@ -484,7 +484,7 @@ fun CarroRoot(graph: AppGraph) {
         val walletLabels = state.wallet.all.joinToString(", ") { it.label }
         val defaultAiQuestion = when (tab) {
             "precos" -> if (walletLabels.isNotBlank()) {
-                stringResource(R.string.ai_q_wallet, walletLabels)
+                stringResource(R.string.ai_q_wallet, walletLabels, state.simKwh)
             } else {
                 stringResource(R.string.ai_q_simulador, state.simKwh)
             }

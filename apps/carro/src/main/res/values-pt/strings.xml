@@ -297,7 +297,7 @@
     <string name="ai_q_duvidas">O que preciso de saber para carregar um carro elétrico em casa e na rua?</string>
     <string name="ai_q_precos">Qual é a diferença entre um tarifário CEME fixo e um indexado ao OMIE?</string>
     <string name="ai_q_simulador">Compara um tarifário CEME fixo com um indexado ao OMIE para %1$d kWh por carregamento em Portugal.</string>
-    <string name="ai_q_wallet">Com estes cartões (%1$s), qual é o mais barato para carregar em casa e na rua em Portugal?</string>
+    <string name="ai_q_wallet">Com estes cartões (%1$s), qual é o mais barato para carregar %2$d kWh em Portugal?</string>
     <string name="ai_q_station">Posto %1$s em %2$s. %3$s</string>
     <string name="ai_q_guias">O que diz a lei portuguesa sobre carregar um carro elétrico em casa?</string>
     <string name="ai_q_comunidade">Como posso ajudar a comunidade olh\'o\'posto?</string>
