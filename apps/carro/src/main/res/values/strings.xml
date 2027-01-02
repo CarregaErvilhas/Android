@@ -96,6 +96,12 @@
     <string name="map_scale_m">%1$d m</string>
     <string name="map_scale_km">%1$s km</string>
     <string name="map_open_details">Prices &amp; cards</string>
+    <string name="map_osm_attribution">© OpenStreetMap contributors</string>
+    <string name="map_osm_licence_desc">OpenStreetMap map data copyright and licence</string>
+    <string name="map_cluster_zoom_action">%1$d stations in this area, zoom in</string>
+    <string name="map_cluster_choose_action">%1$d stations at this spot, choose station</string>
+    <string name="map_cluster_title">%1$d stations here</string>
+    <string name="map_close_preview">Close station preview</string>
     <string name="map_caption">Your area is sent as a fixed 15 km cell, never your position. GPS only on request.</string>
     <string name="station_pay_with_wallet">With your wallet</string>
     <string name="station_other_options">Other options at this station</string>

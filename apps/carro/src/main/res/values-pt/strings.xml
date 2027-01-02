@@ -96,6 +96,12 @@
     <string name="map_scale_m">%1$d m</string>
     <string name="map_scale_km">%1$s km</string>
     <string name="map_open_details">Preços e cartões</string>
+    <string name="map_osm_attribution">© OpenStreetMap contributors</string>
+    <string name="map_osm_licence_desc">Direitos de autor e licença dos dados OpenStreetMap</string>
+    <string name="map_cluster_zoom_action">%1$d postos nesta zona, aproximar</string>
+    <string name="map_cluster_choose_action">%1$d postos neste local, escolher posto</string>
+    <string name="map_cluster_title">%1$d postos neste local</string>
+    <string name="map_close_preview">Fechar pré-visualização</string>
     <string name="map_caption">A tua zona é enviada como uma célula fixa de 15 km, nunca a tua posição. GPS só a pedido.</string>
     <string name="station_pay_with_wallet">Com a tua carteira</string>
     <string name="station_other_options">Outras opções neste posto</string>

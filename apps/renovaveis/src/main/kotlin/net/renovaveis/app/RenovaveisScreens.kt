@@ -8,14 +8,11 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -125,7 +122,6 @@ fun RenovaveisGuias(state: RenovaveisState, lang: String, openGuide: String?, on
             }
         }
         Spacer(Modifier.height(24.dp))
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -176,7 +172,6 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
             }
         }
         Spacer(Modifier.height(24.dp))
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -237,7 +232,6 @@ fun RenovaveisApoios(state: RenovaveisState, lang: String, onOpenUrl: (String) -
             }
         }
         Spacer(Modifier.height(24.dp))
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }
 
@@ -286,6 +280,5 @@ fun RenovaveisSobre(state: RenovaveisState, lang: String, onOpenUrl: (String) ->
         }
         Text(stringResource(R.string.about_mascot), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
         Spacer(Modifier.height(24.dp))
-        Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.ime))
     }
 }

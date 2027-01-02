@@ -8,24 +8,33 @@ import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,12 +51,17 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -62,16 +76,20 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ocarroeletrico.core.common.METRES_PER_DEGREE
+import com.ocarroeletrico.core.common.Point
 import com.ocarroeletrico.core.common.metresBetween
 import com.ocarroeletrico.core.network.BaseMap
 import com.ocarroeletrico.core.network.Centre
+import com.ocarroeletrico.core.network.ChargerSite
 import com.ocarroeletrico.core.network.STREETS_M
 import com.ocarroeletrico.core.network.StationListItem
 import com.ocarroeletrico.core.network.Streets
 import com.ocarroeletrico.core.pricing.SiteQuote
+import com.ocarroeletrico.uikit.AgentIntents
 import com.ocarroeletrico.uikit.BrandCard
 import com.ocarroeletrico.uikit.BrandPalette
 import com.ocarroeletrico.uikit.LocalBrandColors
+import com.ocarroeletrico.uikit.SiteAccent
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -88,6 +106,66 @@ private const val MIN_RADIUS_M = 300.0
 private const val MAX_RADIUS_M = 300_000.0
 private const val MAX_STREETS_RADIUS_M = 5_000.0
 private const val MAX_STREET_BLOCKS = 4
+private const val CLUSTER_ZOOM_THRESHOLD_M = 500.0
+private const val MAX_A11Y_PIN_ACTIONS = 25
+private const val OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
+
+/**
+ * Hoisted map camera and selection state so panning, zooming and active selection survive
+ * opening and closing a station detail pane as well as configuration changes.
+ */
+@Stable
+class PostosMapState(
+    centerLat: Double,
+    centerLon: Double,
+    radiusMetres: Double,
+    centeredOnPosition: Boolean,
+    selectedSiteIds: List<String> = emptyList(),
+    lastCenteredQuery: String = "",
+) {
+    var centerLat by mutableDoubleStateOf(centerLat)
+    var centerLon by mutableDoubleStateOf(centerLon)
+    var radiusMetres by mutableDoubleStateOf(radiusMetres)
+    var centeredOnPosition by mutableStateOf(centeredOnPosition)
+    var selectedSiteIds by mutableStateOf(selectedSiteIds)
+    var lastCenteredQuery by mutableStateOf(lastCenteredQuery)
+
+    companion object {
+        val Saver = listSaver<PostosMapState, Any>(
+            save = {
+                listOf(
+                    it.centerLat,
+                    it.centerLon,
+                    it.radiusMetres,
+                    it.centeredOnPosition,
+                    ArrayList(it.selectedSiteIds),
+                    it.lastCenteredQuery,
+                )
+            },
+            restore = { saved ->
+                @Suppress("UNCHECKED_CAST")
+                PostosMapState(
+                    centerLat = saved[0] as Double,
+                    centerLon = saved[1] as Double,
+                    radiusMetres = saved[2] as Double,
+                    centeredOnPosition = saved[3] as Boolean,
+                    selectedSiteIds = (saved[4] as? List<String>).orEmpty(),
+                    lastCenteredQuery = saved[5] as String,
+                )
+            },
+        )
+    }
+}
+
+@Composable
+fun rememberPostosMapState(initialPosition: Point?): PostosMapState = rememberSaveable(saver = PostosMapState.Saver) {
+    PostosMapState(
+        centerLat = initialPosition?.lat ?: DEFAULT_LAT,
+        centerLon = initialPosition?.lon ?: DEFAULT_LON,
+        radiusMetres = if (initialPosition != null) DEFAULT_LOCAL_M else DEFAULT_NATIONAL_M,
+        centeredOnPosition = initialPosition != null,
+    )
+}
 
 private data class MapPalette(
     val land: Color,
@@ -144,6 +222,8 @@ private data class MapViewport(
     val centre = Centre(centerLat, centerLon)
     private val minSide get() = minOf(widthPx, heightPx).coerceAtLeast(1).toFloat()
     val pxPerMetre get() = (minSide / 2f) / radiusMetres.toFloat()
+    val halfWidthMetres: Double get() = (widthPx / 2.0) / pxPerMetre
+    val halfHeightMetres: Double get() = (heightPx / 2.0) / pxPerMetre
 
     fun project(lat: Double, lon: Double): Offset = Offset(
         x = widthPx / 2f + (centre.east(lon) * pxPerMetre).toFloat(),
@@ -170,26 +250,43 @@ private data class MapCluster(
     val centerLon get() = sumLon / items.size
 }
 
-private fun StationListItem.leadSite() = when (this) {
+private fun StationListItem.leadSite(): ChargerSite = when (this) {
     is StationListItem.Single -> site
     is StationListItem.Group -> lead
 }
 
-private fun StationListItem.siteCount() = when (this) {
+private fun StationListItem.allSites(): List<ChargerSite> = when (this) {
+    is StationListItem.Single -> listOf(site)
+    is StationListItem.Group -> sites
+}
+
+private fun StationListItem.siteCount(): Int = when (this) {
     is StationListItem.Single -> 1
     is StationListItem.Group -> sites.size
+}
+
+private fun mapStatusLabelAndAccent(status: String): Pair<Int, SiteAccent> = when (status) {
+    "available" -> R.string.status_available to BrandPalette.ohmigo
+    "unknown" -> R.string.status_unknown to BrandPalette.oop
+    "charging" -> R.string.status_charging to BrandPalette.voltaria
+    "outOfOrder", "inoperative" -> R.string.status_down to BrandPalette.carro
+    else -> R.string.status_other to BrandPalette.oop
 }
 
 /**
  * Interactive PMTiles + BaseMap station map for `PostosScreen`.
  *
  * - Renders land, water, roads, streets and town labels off the main thread onto an [ImageBitmap].
- * - Requests only whole ~15 km PMTiles blocks (never individual tiles or exact GPS coordinates).
- * - Supports pan, pinch-to-zoom, accessible +/-/recenter controls, clustering and pin previews.
+ * - Requests only whole ~15 km PMTiles blocks (never individual tiles or exact GPS coordinates),
+ *   covering the full rectangular viewport on both axes.
+ * - Supports pan, pinch-to-zoom, accessible +/-/recenter controls, TalkBack pin actions,
+ *   clustering, group/cluster station choosers and OpenStreetMap attribution.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PostosMapPane(
     state: CarroState,
+    mapState: PostosMapState,
     items: List<StationListItem>,
     quoteById: Map<String, SiteQuote>,
     searchQuery: String,
@@ -199,6 +296,7 @@ fun PostosMapPane(
     modifier: Modifier = Modifier,
 ) {
     val brand = LocalBrandColors.current
+    val context = LocalContext.current
     val palette = when {
         brand.highContrast && brand.dark -> DarkHcMapPalette
         brand.highContrast -> LightHcMapPalette
@@ -207,29 +305,27 @@ fun PostosMapPane(
     }
     val position = state.position
 
-    var centerLat by rememberSaveable { mutableDoubleStateOf(position?.lat ?: DEFAULT_LAT) }
-    var centerLon by rememberSaveable { mutableDoubleStateOf(position?.lon ?: DEFAULT_LON) }
-    var radiusMetres by rememberSaveable { mutableDoubleStateOf(if (position != null) DEFAULT_LOCAL_M else DEFAULT_NATIONAL_M) }
-    var centeredOnPosition by rememberSaveable { mutableStateOf(position != null) }
-    var selectedItemKey by rememberSaveable { mutableStateOf<String?>(null) }
-
     // Re-center once when the user first grants/fetches their location.
     LaunchedEffect(position) {
-        if (position != null && !centeredOnPosition) {
-            centerLat = position.lat
-            centerLon = position.lon
-            radiusMetres = DEFAULT_LOCAL_M
-            centeredOnPosition = true
+        if (position != null && !mapState.centeredOnPosition) {
+            mapState.centerLat = position.lat
+            mapState.centerLon = position.lon
+            mapState.radiusMetres = DEFAULT_LOCAL_M
+            mapState.centeredOnPosition = true
         }
     }
 
-    // Center on the first matching result when the user searches by town/code on the map.
+    // Center on the first matching result only when a new non-blank query is entered, so returning
+    // from station details keeps the user's panned/zoomed view intact.
     LaunchedEffect(searchQuery, items) {
-        if (searchQuery.isNotBlank() && items.isNotEmpty()) {
+        if (searchQuery.isBlank()) {
+            mapState.lastCenteredQuery = ""
+        } else if (searchQuery != mapState.lastCenteredQuery && items.isNotEmpty()) {
             val target = items.first().leadSite()
-            centerLat = target.lat
-            centerLon = target.lon
-            if (radiusMetres > 8_000.0) radiusMetres = 4_000.0
+            mapState.centerLat = target.lat
+            mapState.centerLon = target.lon
+            if (mapState.radiusMetres > 8_000.0) mapState.radiusMetres = 4_000.0
+            mapState.lastCenteredQuery = searchQuery
         }
     }
 
@@ -242,25 +338,30 @@ fun PostosMapPane(
         baseMap = state.graph.streetMap.baseMap()
     }
 
-    // Fetch whole 15 km PMTiles blocks only when zoomed in close enough that streets are legible.
-    LaunchedEffect(centerLat, centerLon, radiusMetres) {
-        if (radiusMetres > MAX_STREETS_RADIUS_M) {
+    val viewport = remember(mapState.centerLat, mapState.centerLon, mapState.radiusMetres, canvasSize) {
+        MapViewport(mapState.centerLat, mapState.centerLon, mapState.radiusMetres, canvasSize.width, canvasSize.height)
+    }
+
+    // Fetch whole 15 km PMTiles blocks covering the full rectangular canvas when zoomed in.
+    LaunchedEffect(viewport) {
+        if (viewport.widthPx <= 0 || viewport.heightPx <= 0 || viewport.radiusMetres > MAX_STREETS_RADIUS_M) {
             around = AroundStreets(emptyList(), missing = false)
             return@LaunchedEffect
         }
         // Small debounce while panning/pinching so intermediate frames do not trigger network I/O.
         delay(180)
-        val wanted = Streets.tiles(centerLat, centerLon, radiusMetres)
+        val wanted = Streets.tiles(
+            viewport.centerLat,
+            viewport.centerLon,
+            halfHeightMetres = viewport.halfHeightMetres,
+            halfWidthMetres = viewport.halfWidthMetres,
+        )
         val blocks = wanted.map { it.block }.distinct()
         if (blocks.size > MAX_STREET_BLOCKS) {
             around = AroundStreets(emptyList(), missing = false)
             return@LaunchedEffect
         }
-        around = state.graph.streetMap.around(wanted, small = radiusMetres <= STREETS_M)
-    }
-
-    val viewport = remember(centerLat, centerLon, radiusMetres, canvasSize) {
-        MapViewport(centerLat, centerLon, radiusMetres, canvasSize.width, canvasSize.height)
+        around = state.graph.streetMap.around(wanted, small = viewport.radiusMetres <= STREETS_M)
     }
 
     val density = LocalDensity.current
@@ -273,7 +374,13 @@ fun PostosMapPane(
         val streetsMissing = around.missing
         val currentBase = baseMap
         rendered = withContext(Dispatchers.Default) {
-            val ground = currentBase?.around(viewport.centerLat, viewport.centerLon, viewport.radiusMetres)?.let { bm ->
+            val ground = currentBase?.around(
+                viewport.centerLat,
+                viewport.centerLon,
+                halfHeightMetres = viewport.halfHeightMetres,
+                halfWidthMetres = viewport.halfWidthMetres,
+                detailMetres = viewport.radiusMetres,
+            )?.let { bm ->
                 if (streetsList.isEmpty() || streetsMissing) bm else BaseMap(bm.towns, emptyList())
             }
             renderMapBitmap(viewport, ground, streetsList, palette, density, fontResolver, townTextStyle)
@@ -313,13 +420,75 @@ fun PostosMapPane(
         }
     }
 
+    val siteById = remember(items) {
+        buildMap {
+            for (item in items) {
+                for (site in item.allSites()) put(site.id, site)
+            }
+        }
+    }
+    val selectedSites = remember(mapState.selectedSiteIds, siteById) {
+        mapState.selectedSiteIds.mapNotNull { siteById[it] }
+    }
+    val selectedIdSet = remember(selectedSites) { selectedSites.mapTo(HashSet()) { it.id } }
+
+    fun selectCluster(hit: MapCluster) {
+        if (hit.items.size > 1 && mapState.radiusMetres > CLUSTER_ZOOM_THRESHOLD_M) {
+            // Zoom into a multi-location cluster so nearby stations separate cleanly.
+            mapState.centerLat = hit.centerLat
+            mapState.centerLon = hit.centerLon
+            mapState.radiusMetres = (mapState.radiusMetres / 2.5).coerceAtLeast(400.0)
+            mapState.selectedSiteIds = emptyList()
+        } else {
+            // Single station, grouped station, or inseparable co-located cluster at max zoom.
+            mapState.selectedSiteIds = hit.items.flatMap { it.allSites() }.map { it.id }.distinct()
+        }
+    }
+
     val latestClusters by rememberUpdatedState(clusters)
     val latestViewport by rememberUpdatedState(viewport)
     val tapRadiusPx = with(density) { 32.dp.toPx() }
     val measurer = rememberTextMeasurer()
     val pinTextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold)
     val mapDesc = stringResource(R.string.map_desc)
-    val selectedItem = remember(selectedItemKey, items) { items.firstOrNull { it.key == selectedItemKey } }
+    val unknownOperator = stringResource(R.string.station_operator_unknown)
+
+    // Build TalkBack custom actions for visible pins/clusters using the same handler as tap gestures.
+    val visibleCenter = Offset(viewport.widthPx / 2f, viewport.heightPx / 2f)
+    val a11yClusters = remember(clusters, visibleCenter) {
+        clusters
+            .sortedBy { (it.at - visibleCenter).getDistance() }
+            .take(MAX_A11Y_PIN_ACTIONS)
+    }
+    val a11yActions = a11yClusters.map { cluster ->
+        val actionLabel = if (cluster.items.size > 1) {
+            if (mapState.radiusMetres > CLUSTER_ZOOM_THRESHOLD_M) {
+                stringResource(R.string.map_cluster_zoom_action, cluster.totalSites)
+            } else {
+                stringResource(R.string.map_cluster_choose_action, cluster.totalSites)
+            }
+        } else {
+            val item = cluster.items.first()
+            val lead = item.leadSite()
+            val op = lead.operator ?: unknownOperator
+            val quote = quoteById[lead.id]
+            val parts = buildList {
+                add(op)
+                if (item is StationListItem.Group) {
+                    add(stringResource(R.string.postos_count, item.sites.size))
+                } else {
+                    add(lead.id)
+                }
+                quote?.best?.total?.let { add(formatEur(it, lang)) }
+                quote?.status?.let { add(stringResource(mapStatusLabelAndAccent(it).first)) }
+            }
+            parts.joinToString(" · ")
+        }
+        CustomAccessibilityAction(label = actionLabel) {
+            selectCluster(cluster)
+            true
+        }
+    }
 
     Box(
         modifier = modifier
@@ -332,18 +501,21 @@ fun PostosMapPane(
                 .clip(RoundedCornerShape(18.dp))
                 .background(palette.land)
                 .onSizeChanged { canvasSize = it }
-                .semantics { contentDescription = mapDesc }
+                .semantics {
+                    contentDescription = mapDesc
+                    customActions = a11yActions
+                }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         val vp = latestViewport
                         if (vp.widthPx > 0 && vp.heightPx > 0) {
                             val dNorthM = pan.y / vp.pxPerMetre
                             val dEastM = -pan.x / vp.pxPerMetre
-                            val cosLat = cos(Math.toRadians(centerLat)).coerceAtLeast(0.2)
-                            centerLat = (centerLat + dNorthM / METRES_PER_DEGREE).coerceIn(32.0, 43.0)
-                            centerLon = (centerLon + dEastM / (METRES_PER_DEGREE * cosLat)).coerceIn(-32.0, -5.0)
+                            val cosLat = cos(Math.toRadians(mapState.centerLat)).coerceAtLeast(0.2)
+                            mapState.centerLat = (mapState.centerLat + dNorthM / METRES_PER_DEGREE).coerceIn(32.0, 43.0)
+                            mapState.centerLon = (mapState.centerLon + dEastM / (METRES_PER_DEGREE * cosLat)).coerceIn(-32.0, -5.0)
                             if (zoom != 1f && zoom.isFinite() && zoom > 0f) {
-                                radiusMetres = (radiusMetres / zoom).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
+                                mapState.radiusMetres = (mapState.radiusMetres / zoom).coerceIn(MIN_RADIUS_M, MAX_RADIUS_M)
                             }
                         }
                     }
@@ -354,22 +526,29 @@ fun PostosMapPane(
                             .minByOrNull { (it.at - tap).getDistance() }
                             ?.takeIf { (it.at - tap).getDistance() <= tapRadiusPx }
                         if (hit == null) {
-                            selectedItemKey = null
-                        } else if (hit.items.size > 1 && radiusMetres > 500.0) {
-                            // Zoom into a multi-location cluster so the driver can pick an exact station.
-                            centerLat = hit.centerLat
-                            centerLon = hit.centerLon
-                            radiusMetres = (radiusMetres / 2.5).coerceAtLeast(400.0)
-                            selectedItemKey = null
+                            mapState.selectedSiteIds = emptyList()
                         } else {
-                            selectedItemKey = hit.items.first().key
+                            selectCluster(hit)
                         }
                     }
                 },
         ) {
+            // Project the last rendered bitmap into the current viewport so roads never drift
+            // away from pins while panning or pinch-zooming.
             val pic = rendered
-            if (pic != null && pic.viewport.widthPx == size.width.roundToInt() && pic.viewport.heightPx == size.height.roundToInt()) {
-                drawImage(pic.image)
+            if (pic != null && pic.viewport.widthPx > 0 && pic.viewport.heightPx > 0) {
+                val scale = viewport.pxPerMetre / pic.viewport.pxPerMetre
+                if (scale.isFinite() && scale in 0.1f..20f) {
+                    val picCenter = viewport.project(pic.viewport.centerLat, pic.viewport.centerLon)
+                    val dstLeft = picCenter.x - (pic.image.width / 2f) * scale
+                    val dstTop = picCenter.y - (pic.image.height / 2f) * scale
+                    withTransform({
+                        translate(left = dstLeft, top = dstTop)
+                        scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+                    }) {
+                        drawImage(pic.image)
+                    }
+                }
             }
 
             // Current position marker (when granted)
@@ -381,16 +560,18 @@ fun PostosMapPane(
                 }
             }
 
-            // Draw station pins & clusters (color + border + text, never color alone)
+            // Draw station pins & clusters (colour + shape + status symbol/text, never colour alone)
             for (cluster in clusters.asReversed()) {
                 val isMultiLocation = cluster.items.size > 1
                 val singleItem = if (!isMultiLocation) cluster.items.first() else null
-                val isSelected = singleItem != null && (singleItem.key == selectedItemKey ||
-                    (singleItem is StationListItem.Single && singleItem.site.id == state.selectedStationId))
+                val isSelected = cluster.items.any { item ->
+                    item.allSites().any { it.id in selectedIdSet || it.id == state.selectedStationId }
+                }
 
                 val lead = cluster.items.first().leadSite()
                 val quote = quoteById[lead.id]
-                val label = when {
+                val status = if (!isMultiLocation && singleItem is StationListItem.Single) quote?.status else null
+                val baseLabel = when {
                     isMultiLocation -> "${cluster.totalSites}"
                     singleItem is StationListItem.Group -> "×${singleItem.sites.size}"
                     quote?.best?.total != null -> "€${quote.best!!.total!!.roundToInt()}"
@@ -399,33 +580,44 @@ fun PostosMapPane(
                         if (kw != null && kw > 0) "${kw}kW" else "•"
                     }
                 }
+                val label = when (status) {
+                    "available" -> "✓ $baseLabel"
+                    "outOfOrder", "inoperative" -> "! $baseLabel"
+                    "charging" -> "~ $baseLabel"
+                    else -> baseLabel
+                }
                 val bgColor = when {
                     isMultiLocation -> BrandPalette.voltaria.colour
                     singleItem is StationListItem.Group -> BrandPalette.carro.colour
-                    quote?.status == "available" -> BrandPalette.ohmigo.colour
-                    quote?.status == "outOfOrder" || quote?.status == "inoperative" -> BrandPalette.carro.colour
+                    status == "available" -> BrandPalette.ohmigo.colour
+                    status == "outOfOrder" || status == "inoperative" -> BrandPalette.carro.colour
+                    status == "charging" -> BrandPalette.voltaria.colour
                     else -> BrandPalette.nap.colour
                 }
-                val textColor = Color.White
                 val layout = measurer.measure(label, pinTextStyle, maxLines = 1)
                 val pillH = 24.dp.toPx()
                 val pillW = maxOf(pillH, layout.size.width + 12.dp.toPx())
                 val topLeft = cluster.at - Offset(pillW / 2f, pillH / 2f)
-                val cr = CornerRadius(pillH / 2f)
+                // Distinct shape per status (squared badge for out-of-order, rounded rect for charging, pill otherwise).
+                val corner = when (status) {
+                    "outOfOrder", "inoperative" -> CornerRadius(4.dp.toPx())
+                    "charging" -> CornerRadius(8.dp.toPx())
+                    else -> CornerRadius(pillH / 2f)
+                }
                 if (isSelected) {
                     drawRoundRect(
                         color = brand.ink,
                         topLeft = topLeft - Offset(3.dp.toPx(), 3.dp.toPx()),
                         size = Size(pillW + 6.dp.toPx(), pillH + 6.dp.toPx()),
-                        cornerRadius = CornerRadius(pillH / 2f + 3.dp.toPx()),
+                        cornerRadius = CornerRadius(corner.x + 3.dp.toPx()),
                         style = Stroke(2.5.dp.toPx()),
                     )
                 }
-                drawRoundRect(color = bgColor, topLeft = topLeft, size = Size(pillW, pillH), cornerRadius = cr)
-                drawRoundRect(color = Color.White, topLeft = topLeft, size = Size(pillW, pillH), cornerRadius = cr, style = Stroke(1.5.dp.toPx()))
+                drawRoundRect(color = bgColor, topLeft = topLeft, size = Size(pillW, pillH), cornerRadius = corner)
+                drawRoundRect(color = Color.White, topLeft = topLeft, size = Size(pillW, pillH), cornerRadius = corner, style = Stroke(1.5.dp.toPx()))
                 drawText(
                     layout,
-                    color = textColor,
+                    color = Color.White,
                     topLeft = cluster.at - Offset(layout.size.width / 2f, layout.size.height / 2f),
                 )
             }
@@ -438,10 +630,10 @@ fun PostosMapPane(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            val scaleLabel = if (radiusMetres < 1000.0) {
-                stringResource(R.string.map_scale_m, radiusMetres.roundToInt())
+            val scaleLabel = if (mapState.radiusMetres < 1000.0) {
+                stringResource(R.string.map_scale_m, mapState.radiusMetres.roundToInt())
             } else {
-                stringResource(R.string.map_scale_km, formatDecimal(radiusMetres / 1000.0, if (radiusMetres < 10_000.0) 1 else 0, lang))
+                stringResource(R.string.map_scale_km, formatDecimal(mapState.radiusMetres / 1000.0, if (mapState.radiusMetres < 10_000.0) 1 else 0, lang))
             }
             Surface(shape = RoundedCornerShape(999.dp), color = brand.card.copy(alpha = 0.92f)) {
                 Text(
@@ -451,7 +643,7 @@ fun PostosMapPane(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 )
             }
-            if (around.missing && radiusMetres <= MAX_STREETS_RADIUS_M) {
+            if (around.missing && mapState.radiusMetres <= MAX_STREETS_RADIUS_M) {
                 Surface(shape = RoundedCornerShape(999.dp), color = brand.card.copy(alpha = 0.92f)) {
                     Text(
                         stringResource(R.string.map_offline_tiles),
@@ -474,13 +666,13 @@ fun PostosMapPane(
             val zoomOutDesc = stringResource(R.string.map_zoom_out)
             val recenterDesc = stringResource(R.string.map_recenter)
             FilledTonalButton(
-                onClick = { radiusMetres = (radiusMetres / 2.0).coerceAtLeast(MIN_RADIUS_M) },
+                onClick = { mapState.radiusMetres = (mapState.radiusMetres / 2.0).coerceAtLeast(MIN_RADIUS_M) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = zoomInDesc },
             ) { Text("+", style = MaterialTheme.typography.titleMedium) }
             FilledTonalButton(
-                onClick = { radiusMetres = (radiusMetres * 2.0).coerceAtMost(MAX_RADIUS_M) },
+                onClick = { mapState.radiusMetres = (mapState.radiusMetres * 2.0).coerceAtMost(MAX_RADIUS_M) },
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     .semantics { contentDescription = zoomOutDesc },
@@ -488,9 +680,9 @@ fun PostosMapPane(
             FilledTonalButton(
                 onClick = {
                     if (position != null) {
-                        centerLat = position.lat
-                        centerLon = position.lon
-                        radiusMetres = DEFAULT_LOCAL_M
+                        mapState.centerLat = position.lat
+                        mapState.centerLon = position.lon
+                        mapState.radiusMetres = DEFAULT_LOCAL_M
                     } else {
                         onLocate()
                     }
@@ -501,55 +693,163 @@ fun PostosMapPane(
             ) { Text("◎", style = MaterialTheme.typography.titleMedium) }
         }
 
-        // Bottom preview card when a pin/group is selected
-        if (selectedItem != null) {
-            val lead = selectedItem.leadSite()
-            val quote = quoteById[lead.id]
-            val dist = position?.let { metresBetween(it, lead.at) }
-            BrandCard(
+        // Bottom overlay: always-visible OpenStreetMap ODbL attribution + optional preview/chooser card.
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val osmLicenceDesc = stringResource(R.string.map_osm_licence_desc)
+            Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(10.dp)
-                    .clickable { onOpenStation(lead.id) },
+                    .align(Alignment.End)
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { contentDescription = osmLicenceDesc }
+                    .clickable(role = Role.Button) { AgentIntents.openWeb(context, OSM_COPYRIGHT_URL) },
+                contentAlignment = Alignment.BottomEnd,
             ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                lead.operator ?: stringResource(R.string.station_operator_unknown),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = brand.ink,
-                            )
-                            Text(
-                                listOfNotNull(lead.address, lead.city).joinToString(" · ").ifBlank { lead.id },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = brand.inkMuted,
-                            )
+                Surface(shape = RoundedCornerShape(999.dp), color = brand.card.copy(alpha = 0.92f)) {
+                    Text(
+                        stringResource(R.string.map_osm_attribution),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = brand.inkMuted,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            if (selectedSites.size == 1) {
+                val site = selectedSites.first()
+                val quote = quoteById[site.id]
+                val dist = position?.let { metresBetween(it, site.at) }
+                BrandCard(
+                    modifier = Modifier.clickable { onOpenStation(site.id) },
+                ) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    site.operator ?: unknownOperator,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = brand.ink,
+                                )
+                                Text(
+                                    listOfNotNull(site.address, site.city).joinToString(" · ").ifBlank { site.id },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = brand.inkMuted,
+                                )
+                            }
+                            quote?.best?.total?.let { total ->
+                                Text(
+                                    formatEur(total, lang),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = brand.ink(BrandPalette.ohmigo),
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
                         }
-                        quote?.best?.total?.let { total ->
-                            Text(
-                                formatEur(total, lang),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = brand.ink(BrandPalette.ohmigo),
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        if (selectedItem is StationListItem.Group) {
-                            StatusPill(stringResource(R.string.postos_count, selectedItem.sites.size), BrandPalette.carro)
-                        }
-                        if (dist != null) {
-                            StatusPill(
-                                if (dist < 1000) stringResource(R.string.simple_km_away_m, dist.roundToInt())
-                                else stringResource(R.string.simple_km_away, formatDecimal(dist / 1000.0, 1, lang)),
-                                BrandPalette.nap,
-                            )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            quote?.status?.let { status ->
+                                val (statusRes, accent) = mapStatusLabelAndAccent(status)
+                                StatusPill(stringResource(statusRes), accent)
+                            }
+                            if (dist != null) {
+                                StatusPill(
+                                    if (dist < 1000) stringResource(R.string.simple_km_away_m, dist.roundToInt())
+                                    else stringResource(R.string.simple_km_away, formatDecimal(dist / 1000.0, 1, lang)),
+                                    BrandPalette.nap,
+                                )
+                            }
+                            site.points.mapNotNull { it.kw }.maxOrNull()?.takeIf { it > 0 }?.let { kw ->
+                                StatusPill("${formatDecimal(kw, 0, lang)} kW", BrandPalette.voltaria)
+                            }
                         }
                         Button(
-                            onClick = { onOpenStation(lead.id) },
-                            modifier = Modifier.weight(1f),
+                            onClick = { onOpenStation(site.id) },
+                            modifier = Modifier.fillMaxWidth(),
                         ) { Text(stringResource(R.string.map_open_details), maxLines = 1) }
+                    }
+                }
+            } else if (selectedSites.size > 1) {
+                val lead = selectedSites.first()
+                BrandCard {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.map_cluster_title, selectedSites.size),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = brand.ink,
+                                )
+                                Text(
+                                    listOfNotNull(lead.address, lead.city).joinToString(" · ").ifBlank { lead.operator ?: "" },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = brand.inkMuted,
+                                )
+                            }
+                            val closePreviewDesc = stringResource(R.string.map_close_preview)
+                            IconButton(
+                                onClick = { mapState.selectedSiteIds = emptyList() },
+                                modifier = Modifier.semantics { contentDescription = closePreviewDesc },
+                            ) {
+                                Text("✕", style = MaterialTheme.typography.titleMedium, color = brand.inkMuted)
+                            }
+                        }
+                        HorizontalDivider(color = brand.line)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 180.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            for (site in selectedSites) {
+                                val quote = quoteById[site.id]
+                                val maxKw = site.points.mapNotNull { it.kw }.maxOrNull()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .clickable(role = Role.Button) { onOpenStation(site.id) }
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(
+                                            site.operator ?: unknownOperator,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = brand.ink,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                        Text(
+                                            listOfNotNull(
+                                                site.id,
+                                                maxKw?.takeIf { it > 0 }?.let { "${formatDecimal(it, 0, lang)} kW" },
+                                            ).joinToString(" · "),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = brand.inkMuted,
+                                        )
+                                    }
+                                    quote?.status?.let { status ->
+                                        val (statusRes, accent) = mapStatusLabelAndAccent(status)
+                                        StatusPill(stringResource(statusRes), accent)
+                                    }
+                                    quote?.best?.total?.let { total ->
+                                        Text(
+                                            formatEur(total, lang),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = brand.ink(BrandPalette.ohmigo),
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

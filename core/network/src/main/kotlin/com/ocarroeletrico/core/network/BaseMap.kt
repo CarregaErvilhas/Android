@@ -40,12 +40,25 @@ class BaseMap(val towns: List<Town>, val roads: List<Road>) {
      * What to draw [metres] around a point. The lines are simplified to about 250 m, so where
      * the streets show they would be beside the real road: better none. Far out, the smaller ones are clutter.
      */
-    fun around(lat: Double, lon: Double, metres: Double): BaseMap {
-        val dLat = metres / METRES_PER_DEGREE
-        val dLon = dLat / cos(Math.toRadians(lat))
+    fun around(lat: Double, lon: Double, metres: Double): BaseMap =
+        around(lat, lon, halfHeightMetres = metres, halfWidthMetres = metres, detailMetres = metres)
+
+    /**
+     * What to draw within a rectangular viewport ([halfHeightMetres] north/south, [halfWidthMetres]
+     * east/west), using [detailMetres] to decide which road ranks remain legible.
+     */
+    fun around(
+        lat: Double,
+        lon: Double,
+        halfHeightMetres: Double,
+        halfWidthMetres: Double,
+        detailMetres: Double = minOf(halfHeightMetres, halfWidthMetres),
+    ): BaseMap {
+        val dLat = halfHeightMetres / METRES_PER_DEGREE
+        val dLon = halfWidthMetres / (METRES_PER_DEGREE * cos(Math.toRadians(lat)).coerceAtLeast(0.2))
         val lats = lat - dLat..lat + dLat
         val lons = lon - dLon..lon + dLon
-        val upTo = if (metres <= STREETS_M) -1 else if (metres < 20_000) 2 else 1
+        val upTo = if (detailMetres <= STREETS_M) -1 else if (detailMetres < 20_000) 2 else 1
         return BaseMap(
             towns.filter { it.lat in lats && it.lon in lons }
                 .sortedWith(compareBy({ it.rank }, { metresBetween(lat, lon, it.lat, it.lon) })),

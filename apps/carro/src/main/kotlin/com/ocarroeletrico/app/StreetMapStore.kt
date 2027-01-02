@@ -73,7 +73,8 @@ class StreetMapStore(context: Context) {
                 val fresh = runCatching {
                     val bytes = fetchBytes(BASE_MAP_URL, maxBytes = MAX_BASEMAP_BYTES)
                     val parsed = BaseMap.parse(String(bytes, Charsets.UTF_8))
-                    writeAtomic(file, bytes)
+                    // Best-effort disk persistence: full storage must not discard validated map data.
+                    try { writeAtomic(file, bytes) } catch (_: Exception) { /* ignore cache write failure */ }
                     parsed
                 }.getOrNull()
                 if (fresh != null) {
@@ -139,8 +140,10 @@ class StreetMapStore(context: Context) {
             val bytes = Streets.download(block) { from, length ->
                 fetchBytes("$STREETS_URL/$name", rangeFrom = from, rangeLength = length, maxBytes = MAX_BLOCK_BYTES)
             }
-            writeAtomic(file, bytes)
-            Streets.unpack(bytes)
+            val unpacked = Streets.unpack(bytes)
+            // Persist only after validating, and keep returning the unpacked block if cache write fails.
+            try { writeAtomic(file, bytes) } catch (_: Exception) { /* ignore cache write failure */ }
+            unpacked
         } catch (e: Exception) {
             old ?: throw e
         }
@@ -159,10 +162,15 @@ class StreetMapStore(context: Context) {
     private fun writeAtomic(target: File, bytes: ByteArray) {
         dir.mkdirs()
         val tmp = File(dir, "${target.name}.${System.nanoTime()}.tmp")
-        tmp.writeBytes(bytes)
-        if (!tmp.renameTo(target)) {
-            target.writeBytes(bytes)
+        try {
+            tmp.writeBytes(bytes)
+            if (!tmp.renameTo(target)) {
+                target.writeBytes(bytes)
+                tmp.delete()
+            }
+        } catch (e: Exception) {
             tmp.delete()
+            throw e
         }
     }
 

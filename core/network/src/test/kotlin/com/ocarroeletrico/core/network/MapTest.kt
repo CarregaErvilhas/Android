@@ -41,4 +41,22 @@ class MapTest {
         val ids = Streets.tiles(38.7369, -9.1427, 1_000.0).first().block.tiles.map(Streets::id).sorted()
         assertEquals(ids.first() + 63, ids.last())
     }
+
+    @Test
+    fun rectangularViewportCoversWiderAxis() {
+        // Point 4.5 km east of (40.0, -8.0): outside a 3 km square, inside a 6 km x 3 km rectangle.
+        val eastLon = -8.0 + 4_500.0 / (com.ocarroeletrico.core.common.METRES_PER_DEGREE * kotlin.math.cos(Math.toRadians(40.0)))
+        val map = BaseMap.parse(
+            """{"places":[["Este",$eastLon,40.0,1]],"roads":[[0,[$eastLon,39.99,$eastLon,40.01]]]}"""
+        )
+        assertEquals(emptyList<String>(), map.around(40.0, -8.0, 3_000.0).towns.map { it.name })
+        val wide = map.around(40.0, -8.0, halfHeightMetres = 3_000.0, halfWidthMetres = 6_000.0, detailMetres = 3_000.0)
+        assertEquals(listOf("Este"), wide.towns.map { it.name })
+        assertEquals(1, wide.roads.size)
+
+        val squareTiles = Streets.tiles(40.0, -8.0, 3_000.0)
+        val rectTiles = Streets.tiles(40.0, -8.0, halfHeightMetres = 3_000.0, halfWidthMetres = 6_000.0)
+        assertTrue(rectTiles.size > squareTiles.size)
+        assertTrue(rectTiles.containsAll(squareTiles))
+    }
 }

@@ -55,9 +55,13 @@ private const val MAX_BLOCKS = 4
 class Streets(val roads: List<Road>, val water: List<List<DoubleArray>>) {
     companion object {
         /** The tiles that a circle touches. */
-        fun tiles(lat: Double, lon: Double, metres: Double): Set<Tile> {
-            val dLat = metres / METRES_PER_DEGREE
-            val dLon = dLat / cos(Math.toRadians(lat))
+        fun tiles(lat: Double, lon: Double, metres: Double): Set<Tile> =
+            tiles(lat, lon, halfHeightMetres = metres, halfWidthMetres = metres)
+
+        /** The tiles that a rectangular viewport touches ([halfHeightMetres] N/S by [halfWidthMetres] E/W). */
+        fun tiles(lat: Double, lon: Double, halfHeightMetres: Double, halfWidthMetres: Double): Set<Tile> {
+            val dLat = halfHeightMetres / METRES_PER_DEGREE
+            val dLon = halfWidthMetres / (METRES_PER_DEGREE * cos(Math.toRadians(lat)).coerceAtLeast(0.2))
             return buildSet {
                 for (y in tileY(lat + dLat)..tileY(lat - dLat)) for (x in tileX(lon - dLon)..tileX(lon + dLon)) add(Tile(x, y))
             }
