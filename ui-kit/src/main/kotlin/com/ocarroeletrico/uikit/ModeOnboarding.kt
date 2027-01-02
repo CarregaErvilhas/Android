@@ -12,13 +12,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.clip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -70,6 +70,28 @@ fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
                 Text("O Carro Elétrico", style = MaterialTheme.typography.titleSmall, color = brand.inkMuted)
             }
         }
+        if (!brand.highContrast) {
+            // Continuous 8-colour spectrum ribbon (not dots, so it never reads as carousel pagination).
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp)),
+            ) {
+                for (accent in listOf(
+                    BrandPalette.carro,
+                    BrandPalette.ohmigo,
+                    BrandPalette.voltaria,
+                    BrandPalette.nap,
+                    BrandPalette.oop,
+                    BrandPalette.ceme,
+                    BrandPalette.cabosolto,
+                    BrandPalette.ampere,
+                )) {
+                    Box(Modifier.weight(1f).fillMaxSize().background(accent.colour))
+                }
+            }
+        }
         ModeCard(
             mode = AppMode.Simple,
             selected = chosen == AppMode.Simple,
@@ -86,26 +108,6 @@ fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
             description = stringResource(R.string.uikit_onboarding_complete_desc),
             onSelect = { chosen = AppMode.Complete },
         )
-        if (!brand.highContrast) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                for (accent in listOf(
-                    BrandPalette.carro,
-                    BrandPalette.ohmigo,
-                    BrandPalette.voltaria,
-                    BrandPalette.nap,
-                    BrandPalette.oop,
-                    BrandPalette.ceme,
-                    BrandPalette.cabosolto,
-                    BrandPalette.ampere,
-                )) {
-                    Box(Modifier.size(10.dp).background(accent.colour, CircleShape))
-                }
-            }
-        }
         Button(
             onClick = { onChosen(chosen) },
             modifier = Modifier

@@ -37,6 +37,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,10 +93,12 @@ import com.ocarroeletrico.uikit.LocalBrandColors
 import com.ocarroeletrico.uikit.SiteAccent
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 import kotlin.math.cos
 import kotlin.math.floor
+import kotlin.math.log2
+import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private const val DEFAULT_LAT = 39.65
@@ -109,6 +112,8 @@ private const val MAX_STREET_BLOCKS = 4
 private const val CLUSTER_ZOOM_THRESHOLD_M = 500.0
 private const val MAX_A11Y_PIN_ACTIONS = 25
 private const val OSM_COPYRIGHT_URL = "https://www.openstreetmap.org/copyright"
+private const val OVERSCAN_FACTOR = 1.6f
+private const val MAX_BITMAP_SIDE_PX = 2048
 
 /**
  * Hoisted map camera and selection state so panning, zooming and active selection survive
@@ -232,6 +237,24 @@ private data class MapViewport(
 
     fun isVisible(at: Offset, marginPx: Float = 48f): Boolean =
         at.x >= -marginPx && at.x <= widthPx + marginPx && at.y >= -marginPx && at.y <= heightPx + marginPx
+
+    /** Larger viewport centered on this one so roads are pre-rendered beyond all four screen edges. */
+    fun overscanned(): MapViewport {
+        val targetW = (widthPx * OVERSCAN_FACTOR).roundToInt().coerceAtLeast(widthPx)
+        val targetH = (heightPx * OVERSCAN_FACTOR).roundToInt().coerceAtLeast(heightPx)
+        val capScale = minOf(
+            1f,
+            MAX_BITMAP_SIDE_PX.toFloat() / targetW.coerceAtLeast(1),
+            MAX_BITMAP_SIDE_PX.toFloat() / targetH.coerceAtLeast(1),
+        )
+        return MapViewport(
+            centerLat = centerLat,
+            centerLon = centerLon,
+            radiusMetres = radiusMetres * OVERSCAN_FACTOR,
+            widthPx = (targetW * capScale).roundToInt().coerceAtLeast(1),
+            heightPx = (targetH * capScale).roundToInt().coerceAtLeast(1),
+        )
+    }
 }
 
 private data class RenderedMap(
@@ -239,8 +262,16 @@ private data class RenderedMap(
     val image: ImageBitmap,
 )
 
-private data class MapCluster(
-    val at: Offset,
+private data class MapRenderInput(
+    val viewport: MapViewport,
+    val baseMap: BaseMap?,
+    val around: AroundStreets,
+    val palette: MapPalette,
+    val townStyle: TextStyle,
+)
+
+private data class WorldCluster(
+    val key: Long,
     val items: MutableList<StationListItem>,
     var sumLat: Double,
     var sumLon: Double,
@@ -249,6 +280,14 @@ private data class MapCluster(
     val centerLat get() = sumLat / items.size
     val centerLon get() = sumLon / items.size
 }
+
+private data class MapCluster(
+    val at: Offset,
+    val items: List<StationListItem>,
+    val centerLat: Double,
+    val centerLon: Double,
+    val totalSites: Int,
+)
 
 private fun StationListItem.leadSite(): ChargerSite = when (this) {
     is StationListItem.Single -> site
@@ -342,93 +381,126 @@ fun PostosMapPane(
         MapViewport(mapState.centerLat, mapState.centerLon, mapState.radiusMetres, canvasSize.width, canvasSize.height)
     }
 
-    // Fetch whole 15 km PMTiles blocks covering the full rectangular canvas when zoomed in.
-    LaunchedEffect(viewport) {
-        if (viewport.widthPx <= 0 || viewport.heightPx <= 0 || viewport.radiusMetres > MAX_STREETS_RADIUS_M) {
-            around = AroundStreets(emptyList(), missing = false)
-            return@LaunchedEffect
-        }
-        // Small debounce while panning/pinching so intermediate frames do not trigger network I/O.
-        delay(180)
-        val wanted = Streets.tiles(
-            viewport.centerLat,
-            viewport.centerLon,
-            halfHeightMetres = viewport.halfHeightMetres,
-            halfWidthMetres = viewport.halfWidthMetres,
-        )
-        val blocks = wanted.map { it.block }.distinct()
-        if (blocks.size > MAX_STREET_BLOCKS) {
-            around = AroundStreets(emptyList(), missing = false)
-            return@LaunchedEffect
-        }
-        around = state.graph.streetMap.around(wanted, small = viewport.radiusMetres <= STREETS_M)
-    }
-
     val density = LocalDensity.current
     val fontResolver = LocalFontFamilyResolver.current
     val townTextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
-    var lastRenderedData by remember { mutableStateOf<Triple<BaseMap?, AroundStreets, MapPalette>?>(null) }
+    val currentViewportState = rememberUpdatedState(viewport)
+    val currentPaletteState = rememberUpdatedState(palette)
+    val currentTownStyleState = rememberUpdatedState(townTextStyle)
 
-    LaunchedEffect(viewport, baseMap, around, palette) {
-        if (viewport.widthPx <= 0 || viewport.heightPx <= 0) return@LaunchedEffect
-        val dataKey = Triple(baseMap, around, palette)
-        val prev = rendered
-        val sameCanvasAndData = prev != null &&
-            prev.viewport.widthPx == viewport.widthPx &&
-            prev.viewport.heightPx == viewport.heightPx &&
-            lastRenderedData == dataKey
-        // During active pan/zoom, let the GPU-transformed previous bitmap track gestures at full
-        // frame rate and re-render a crisp bitmap as soon as the gesture slows or stops.
-        if (sameCanvasAndData && prev.viewport != viewport) {
-            delay(70)
-        }
-        val streetsList = around.streets
-        val streetsMissing = around.missing
-        val currentBase = baseMap
-        rendered = withContext(Dispatchers.Default) {
-            val ground = currentBase?.around(
-                viewport.centerLat,
-                viewport.centerLon,
-                halfHeightMetres = viewport.halfHeightMetres,
-                halfWidthMetres = viewport.halfWidthMetres,
-                detailMetres = viewport.radiusMetres,
-            )?.let { bm ->
-                if (streetsList.isEmpty() || streetsMissing) bm else BaseMap(bm.towns, emptyList())
+    // Non-cancelling conflated street-tile loader: unpacks neighbouring 2 km tiles from already
+    // cached 15 km blocks continuously during long drags without cancelling in-flight loads.
+    LaunchedEffect(state.graph.streetMap) {
+        snapshotFlow { currentViewportState.value }
+            .conflate()
+            .collect { vp ->
+                if (vp.widthPx <= 0 || vp.heightPx <= 0 || vp.radiusMetres > MAX_STREETS_RADIUS_M) {
+                    if (around.streets.isNotEmpty() || around.missing) {
+                        around = AroundStreets(emptyList(), missing = false)
+                    }
+                    return@collect
+                }
+                val overscanVp = vp.overscanned()
+                var wanted = Streets.tiles(
+                    overscanVp.centerLat,
+                    overscanVp.centerLon,
+                    halfHeightMetres = overscanVp.halfHeightMetres,
+                    halfWidthMetres = overscanVp.halfWidthMetres,
+                )
+                if (wanted.map { it.block }.distinct().size > MAX_STREET_BLOCKS) {
+                    // Fall back to exact visible extents near the 5 km threshold before giving up.
+                    wanted = Streets.tiles(
+                        vp.centerLat,
+                        vp.centerLon,
+                        halfHeightMetres = vp.halfHeightMetres,
+                        halfWidthMetres = vp.halfWidthMetres,
+                    )
+                    if (wanted.map { it.block }.distinct().size > MAX_STREET_BLOCKS) {
+                        if (around.streets.isNotEmpty() || around.missing) {
+                            around = AroundStreets(emptyList(), missing = false)
+                        }
+                        return@collect
+                    }
+                }
+                around = state.graph.streetMap.around(wanted, small = vp.radiusMetres <= STREETS_M)
             }
-            renderMapBitmap(viewport, ground, streetsList, palette, density, fontResolver, townTextStyle)
-        }
-        lastRenderedData = dataKey
     }
 
-    val clusterGapPx = with(density) { 34.dp.toPx() }
-    val clusters = remember(items, viewport, clusterGapPx) {
+    // Non-cancelling conflated render loop: continuously renders 1.6x overscanned bitmaps off the
+    // main thread even during long unbroken drags, so fresh roads stay ahead of the finger.
+    LaunchedEffect(density, fontResolver) {
+        snapshotFlow {
+            MapRenderInput(
+                viewport = currentViewportState.value,
+                baseMap = baseMap,
+                around = around,
+                palette = currentPaletteState.value,
+                townStyle = currentTownStyleState.value,
+            )
+        }
+            .conflate()
+            .collect { req ->
+                if (req.viewport.widthPx <= 0 || req.viewport.heightPx <= 0) return@collect
+                val renderVp = req.viewport.overscanned()
+                val streetsList = req.around.streets
+                val streetsMissing = req.around.missing
+                val currentBase = req.baseMap
+                rendered = withContext(Dispatchers.Default) {
+                    val ground = currentBase?.around(
+                        renderVp.centerLat,
+                        renderVp.centerLon,
+                        halfHeightMetres = renderVp.halfHeightMetres,
+                        halfWidthMetres = renderVp.halfWidthMetres,
+                        detailMetres = req.viewport.radiusMetres,
+                    )?.let { bm ->
+                        if (streetsList.isEmpty() || streetsMissing) bm else BaseMap(bm.towns, emptyList())
+                    }
+                    renderMapBitmap(renderVp, ground, streetsList, req.palette, density, fontResolver, req.townStyle)
+                }
+            }
+    }
+
+    // World-space clustering quantized to power-of-2 metre bands: clusters stay anchored to
+    // geographic cells (never screen pixels) so pins never merge, split or flicker while panning.
+    val clusterBandMetres = remember(mapState.radiusMetres) {
+        val target = (mapState.radiusMetres / 5.0).coerceAtLeast(25.0)
+        2.0.pow(floor(log2(target)))
+    }
+    val worldClusters = remember(items, clusterBandMetres) {
+        val cosRef = cos(Math.toRadians(DEFAULT_LAT))
+        val cells = HashMap<Long, WorldCluster>()
+        for (item in items) {
+            val lead = item.leadSite()
+            val gx = floor(lead.lon * METRES_PER_DEGREE * cosRef / clusterBandMetres).toInt()
+            val gy = floor(lead.lat * METRES_PER_DEGREE / clusterBandMetres).toInt()
+            val cellKey = (gx.toLong() shl 32) or (gy.toLong() and 0xffffffffL)
+            val existing = cells[cellKey]
+            if (existing != null) {
+                existing.items += item
+                existing.sumLat += lead.lat
+                existing.sumLon += lead.lon
+                existing.totalSites += item.siteCount()
+            } else {
+                cells[cellKey] = WorldCluster(cellKey, mutableListOf(item), lead.lat, lead.lon, item.siteCount())
+            }
+        }
+        cells.values.sortedWith(
+            compareByDescending<WorldCluster> { it.centerLat }
+                .thenBy { it.centerLon }
+                .thenBy { it.key },
+        )
+    }
+    val clusters = remember(worldClusters, viewport) {
         if (viewport.widthPx <= 0 || viewport.heightPx <= 0) {
             emptyList()
         } else {
-            val cells = HashMap<Long, MapCluster>()
-            for (item in items) {
-                val lead = item.leadSite()
-                val at = viewport.project(lead.lat, lead.lon)
-                if (!viewport.isVisible(at)) continue
-                val gx = floor(at.x / clusterGapPx).toInt()
-                val gy = floor(at.y / clusterGapPx).toInt()
-                val cellKey = (gx.toLong() shl 32) or (gy.toLong() and 0xffffffffL)
-                val existing = cells[cellKey]
-                if (existing != null) {
-                    existing.items += item
-                    existing.sumLat += lead.lat
-                    existing.sumLon += lead.lon
-                    existing.totalSites += item.siteCount()
-                } else {
-                    cells[cellKey] = MapCluster(at, mutableListOf(item), lead.lat, lead.lon, item.siteCount())
-                }
-            }
-            cells.values.map { c ->
-                if (c.items.size > 1) {
-                    MapCluster(viewport.project(c.centerLat, c.centerLon), c.items, c.sumLat, c.sumLon, c.totalSites)
-                } else {
-                    c
+            buildList {
+                for (wc in worldClusters) {
+                    val at = viewport.project(wc.centerLat, wc.centerLon)
+                    if (viewport.isVisible(at)) {
+                        add(MapCluster(at, wc.items, wc.centerLat, wc.centerLon, wc.totalSites))
+                    }
                 }
             }
         }
@@ -574,8 +646,13 @@ fun PostosMapPane(
                 }
             }
 
-            // Draw station pins & clusters (colour + shape + status symbol/text, never colour alone)
-            for (cluster in clusters.asReversed()) {
+            // Draw station pins & clusters in deterministic order (selected on top, never colour alone)
+            val ordered = clusters.sortedBy { cluster ->
+                cluster.items.any { item ->
+                    item.allSites().any { it.id in selectedIdSet || it.id == state.selectedStationId }
+                }
+            }
+            for (cluster in ordered) {
                 val isMultiLocation = cluster.items.size > 1
                 val singleItem = if (!isMultiLocation) cluster.items.first() else null
                 val isSelected = cluster.items.any { item ->

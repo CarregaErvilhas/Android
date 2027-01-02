@@ -25,7 +25,7 @@
         android:usesCleartextTraffic="false">
         <activity
             android:name=".MainActivity"
-            android:configChanges="locale|layoutDirection|uiMode"
+            android:configChanges="locale|layoutDirection|uiMode|screenLayout|screenSize|smallestScreenSize|orientation|fontScale|fontWeightAdjustment"
             android:exported="true"
             android:launchMode="singleTop">
             <intent-filter>
