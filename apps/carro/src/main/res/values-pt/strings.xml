@@ -273,15 +273,25 @@
     <string name="ai_context_charge">carregar num posto</string>
     <string name="ai_context_hora">preços da eletricidade em Portugal</string>
     <string name="ai_context_duvidas">carregar um carro elétrico em Portugal</string>
+    <string name="ai_context_duvida_casa">carregar em casa, condomínio</string>
+    <string name="ai_context_duvida_rua">carregar na rua em Portugal</string>
+    <string name="ai_context_duvida_bateria">bateria do carro elétrico</string>
     <string name="ai_context_omie">tarifários CEME e preços OMIE</string>
+    <string name="ai_context_wallet">A Minha Carteira e tarifários CEME</string>
     <string name="ai_context_station">carregar neste posto em Portugal</string>
     <string name="ai_q_carregar">Como escolho onde carregar o meu carro elétrico em Portugal?</string>
     <string name="ai_q_boa_hora">Quando é que a eletricidade está mais barata para carregar o carro?</string>
+    <string name="ai_q_boa_hora_fixed">Explica-me quando é que a luz está barata para carregar o carro em Portugal e se o meu tarifário fixo muda alguma coisa.</string>
     <string name="ai_q_duvidas">O que preciso de saber para carregar um carro elétrico em casa e na rua?</string>
     <string name="ai_q_precos">Qual é a diferença entre um tarifário CEME fixo e um indexado ao OMIE?</string>
+    <string name="ai_q_simulador">Compara um tarifário CEME fixo com um indexado ao OMIE para %1$d kWh por carregamento em Portugal.</string>
+    <string name="ai_q_wallet">Com estes cartões (%1$s), qual é o mais barato para carregar em casa e na rua em Portugal?</string>
+    <string name="ai_q_wallet_empty">Que cartão CEME ou app vale a pena ter para carregar um carro elétrico em Portugal?</string>
+    <string name="ai_q_station">Posto %1$s em %2$s. %3$s</string>
     <string name="ai_q_guias">O que diz a lei portuguesa sobre carregar um carro elétrico em casa?</string>
     <string name="ai_q_comunidade">Como posso ajudar a comunidade olh\'o\'posto?</string>
     <string name="ai_q_default">Ajuda-me com o meu carro elétrico em Portugal.</string>
+    <string name="comunidade_mission_selected">Selecionada</string>
 
     <string name="option_kind_ceme">Cartão CEME</string>
     <string name="option_kind_adhoc">Multibanco / TPA</string>
@@ -291,6 +301,10 @@
     <string name="postos_loading">A carregar postos…</string>
     <string name="postos_offline">Sem rede para carregar os postos.</string>
     <string name="postos_count">%1$d postos</string>
+    <string name="station_group_show">Ver os %1$d postos ▾</string>
+    <string name="station_group_hide">Ocultar postos ▴</string>
+    <string name="station_group_expanded">Expandido</string>
+    <string name="station_group_collapsed">Recolhido</string>
     <string name="station_view">Ver</string>
     <string name="simulador_popular">Popular</string>
     <string name="simulador_voltage_mt">Média tensão</string>

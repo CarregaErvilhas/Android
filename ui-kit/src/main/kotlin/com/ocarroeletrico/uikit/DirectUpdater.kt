@@ -213,9 +213,15 @@ class DirectUpdater(
      * Never holds the state lock during network I/O.
      */
     fun install(): Boolean {
+        val installer = context.packageManager.packageInstaller
         val (url, expected) = synchronized(lock) {
             val version = state.version ?: return false
             if (state.busy || state.confirm != null) return false
+            val pending = state.session
+            if (pending != null) {
+                if (runCatching { installer.getSessionInfo(pending) != null }.getOrDefault(true)) return false
+                state = state.copy(session = null)
+            }
             val resolvedUrl = prefs.getString("url", null)?.let { if (it.startsWith("https://")) it else DOWNLOAD_BASE_URL + it.trimStart('/') }
                 ?: "$DOWNLOAD_BASE_URL$appId-$version.apk"
             val sha = prefs.getString("sha256", null)
@@ -227,7 +233,6 @@ class DirectUpdater(
             resolvedUrl to sha
         }
         try {
-            val installer = context.packageManager.packageInstaller
             installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
             val id = installer.createSession(
                 PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -328,6 +333,18 @@ class DirectUpdater(
     /** Android's own question is on the screen; anything but a yes leaves the offer as it was. */
     fun asked() {
         synchronized(lock) { state = state.copy(busy = false, confirm = null) }
+    }
+
+    /** Android's installer activity failed to launch: abandon the pending session so a retry can start fresh. */
+    fun confirmFailed() {
+        val staleSession = synchronized(lock) {
+            val id = state.session
+            state = state.copy(busy = false, confirm = null, session = null, failed = true)
+            id
+        }
+        if (staleSession != null) {
+            runCatching { context.packageManager.packageInstaller.abandonSession(staleSession) }
+        }
     }
 
     companion object {

@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -71,6 +72,7 @@ import com.ocarroeletrico.uikit.MascotImage
 import com.ocarroeletrico.uikit.MascotSize
 import com.ocarroeletrico.uikit.NavDest
 import com.ocarroeletrico.uikit.ThemeChoice
+import com.ocarroeletrico.uikit.applyThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -96,6 +98,7 @@ class RenovaveisGraph(val app: Application) {
 class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) {
     var theme by mutableStateOf(graph.prefs.getString("theme", null)?.let { runCatching { ThemeChoice.valueOf(it) }.getOrNull() } ?: ThemeChoice.System)
     var highContrast by mutableStateOf(graph.prefs.getBoolean("highContrast", false))
+    var language by mutableStateOf<String?>(readLanguageTag())
     var bundle by mutableStateOf(VoltariaBundle.empty(graph.appId))
     var diskLoaded by mutableStateOf(false)
     var aiQuestion by mutableStateOf("")
@@ -104,7 +107,7 @@ class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) 
     var aiOpen by mutableStateOf(false)
 
     /** From Android 13 the system's per-app language is authoritative (it can be changed in Android settings). */
-    fun languageTag(): String? {
+    fun readLanguageTag(): String? {
         if (Build.VERSION.SDK_INT >= 33) {
             val locales = context.getSystemService(LocaleManager::class.java)?.applicationLocales
             return if (locales == null || locales.isEmpty) null else locales[0].toLanguageTag()
@@ -113,17 +116,18 @@ class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) 
     }
 
     fun lang(): String {
-        val l = languageTag() ?: java.util.Locale.getDefault().language
+        val l = language ?: java.util.Locale.getDefault().language
         return if (l.lowercase().startsWith("pt")) "pt" else "en"
     }
 
     fun bcp47(): String = if (lang() == "pt") "pt-PT" else "en-GB"
-    fun prompt(): String = AgentPrompts.prompt(aiMode, aiQuestion.ifBlank { "Energia em casa em Portugal" }, bcp47(), aiContext)
+    fun prompt(defaultQuestion: String): String = AgentPrompts.prompt(aiMode, aiQuestion.ifBlank { defaultQuestion }, bcp47(), aiContext)
 
     // Names differ from the property setters (setTheme/setHighContrast), which would clash on the JVM.
     fun updateTheme(value: ThemeChoice) {
         theme = value
         graph.prefs.edit().putString("theme", value.name).apply()
+        applyThemeMode(context, value)
     }
 
     fun updateHighContrast(value: Boolean) {
@@ -131,10 +135,12 @@ class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) 
         graph.prefs.edit().putBoolean("highContrast", value).apply()
     }
 
-    fun updateLanguage(context: Context, tag: String) {
+    fun updateLanguage(context: Context, tag: String?) {
+        language = tag
         graph.prefs.edit().putString("language", tag).apply()
         if (Build.VERSION.SDK_INT >= 33) {
-            context.getSystemService(LocaleManager::class.java).applicationLocales = LocaleList.forLanguageTags(tag)
+            val manager = context.getSystemService(LocaleManager::class.java)
+            manager.applicationLocales = if (tag == null) LocaleList.getEmptyLocaleList() else LocaleList.forLanguageTags(tag)
         }
     }
 }
@@ -152,7 +158,11 @@ private fun findActivity(context: Context): Activity? {
 @Composable
 fun RenovaveisRoot(graph: RenovaveisGraph) {
     val context = LocalContext.current
+    val configLocales = LocalConfiguration.current.locales
     val state = graph.state
+    LaunchedEffect(configLocales) {
+        state.language = state.readLanguageTag()
+    }
     val lang = state.lang()
 
     BrandTheme(theme = state.theme, highContrast = state.highContrast) {
@@ -287,21 +297,22 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
         }
 
         if (state.aiOpen) {
+            val currentPrompt = state.prompt(defaultQuestion)
             AgentLauncherSheet(
-                prompt = state.prompt(),
+                prompt = currentPrompt,
                 mode = state.aiMode,
                 onModeChange = { state.aiMode = it },
                 onDismiss = { state.aiOpen = false },
                 onLaunch = { app ->
-                    if (!AgentIntents.launch(context, app, state.prompt())) AgentIntents.copy(context, state.prompt())
+                    if (!AgentIntents.launch(context, app, currentPrompt)) AgentIntents.copy(context, currentPrompt)
                     state.aiOpen = false
                 },
                 onShare = {
-                    if (!AgentIntents.shareChooser(context, state.prompt())) AgentIntents.copy(context, state.prompt())
+                    if (!AgentIntents.shareChooser(context, currentPrompt)) AgentIntents.copy(context, currentPrompt)
                     state.aiOpen = false
                 },
                 onCopy = {
-                    AgentIntents.copy(context, state.prompt())
+                    AgentIntents.copy(context, currentPrompt)
                     state.aiOpen = false
                 },
             )

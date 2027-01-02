@@ -1,6 +1,7 @@
 package com.ocarroeletrico.uikit
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -52,6 +53,7 @@ fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
     Column(
         modifier = modifier
             .fillMaxSize()
+            .background(brand.appBackground)
             .safeDrawingPadding()
             .verticalScroll(rememberScrollState())
             .padding(20.dp),

@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import com.ocarroeletrico.core.common.PromptMode
 import com.ocarroeletrico.core.voltaria.Incentive
 import com.ocarroeletrico.core.voltaria.Skill
 import com.ocarroeletrico.core.voltaria.VoltariaSearch
+import com.ocarroeletrico.uikit.AgentIntents
 import com.ocarroeletrico.uikit.BrandCard
 import com.ocarroeletrico.uikit.BrandPalette
 import com.ocarroeletrico.uikit.LocalBrandColors
@@ -152,6 +154,7 @@ private fun GuideRow(skill: Skill, lang: String, onClick: () -> Unit) {
 @Composable
 private fun IncentiveCard(entry: Incentive, lang: String, today: String) {
     val brand = LocalBrandColors.current
+    val context = LocalContext.current
     val state = entry.state(today)
     val stateLabel = when (state) {
         "aberto" -> R.string.incentive_state_aberto
@@ -174,7 +177,9 @@ private fun IncentiveCard(entry: Incentive, lang: String, today: String) {
             }
             Text(entry.text(lang), style = MaterialTheme.typography.bodySmall, color = brand.ink)
             entry.sourceUrl()?.let { url ->
-                Text(url, style = MaterialTheme.typography.labelSmall, color = brand.ink(BrandPalette.voltaria), maxLines = 2)
+                TextButton(onClick = { AgentIntents.openWeb(context, url) }) {
+                    Text(url, style = MaterialTheme.typography.labelSmall, color = brand.ink(BrandPalette.voltaria), maxLines = 2)
+                }
             }
         }
     }
@@ -197,12 +202,13 @@ private fun GuideDetail(state: CarroState, skill: Skill, lang: String) {
         groupLabel(skill.group)?.let { StatusPill(stringResource(it), BrandPalette.voltaria) }
         Text(skill.title, style = MaterialTheme.typography.headlineSmall, color = brand.ink)
         Text(skill.description, style = MaterialTheme.typography.bodyMedium, color = brand.inkMuted)
+        val guideContext = listOf(skill.title, skill.description, skill.body.take(1200)).filter { it.isNotBlank() }.joinToString(" — ")
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = {
-                state.ask("${skill.title}. $eli5Hint", PromptMode.Eli5, "guia ${skill.slug}")
+                state.ask("${skill.title}. $eli5Hint", PromptMode.Eli5, guideContext)
             }) { Text(stringResource(R.string.guia_ai_eli5_button), fontWeight = FontWeight.Bold) }
             TextButton(onClick = {
-                state.ask("${skill.title}. $fullHint", PromptMode.Completo, "guia ${skill.slug}")
+                state.ask("${skill.title}. $fullHint", PromptMode.Completo, guideContext)
             }) { Text(stringResource(R.string.guia_ask_ai), fontWeight = FontWeight.Bold) }
         }
         BrandCard {

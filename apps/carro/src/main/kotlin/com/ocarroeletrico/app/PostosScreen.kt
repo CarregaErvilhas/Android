@@ -4,18 +4,23 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,17 +29,24 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ocarroeletrico.core.common.metresBetween
 import com.ocarroeletrico.core.network.ChargerSite
 import com.ocarroeletrico.core.network.GridCell15km
+import com.ocarroeletrico.core.network.StationListItem
+import com.ocarroeletrico.core.network.groupColocatedStations
 import com.ocarroeletrico.core.oop.linksFor
 import com.ocarroeletrico.core.pricing.QuoteOption
 import com.ocarroeletrico.core.pricing.SiteQuote
@@ -48,21 +60,82 @@ import com.ocarroeletrico.uikit.Mascot
 import com.ocarroeletrico.uikit.MascotBanner
 import com.ocarroeletrico.uikit.SectionHeading
 import com.ocarroeletrico.uikit.StatusPill
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+
+private data class StationListModel(
+    val totalCount: Int = 0,
+    val items: List<StationListItem> = emptyList(),
+    val ready: Boolean = false,
+)
 
 /** Complete mode, tab 1: stations from Postos PT, priced by ohmigo's single engine. */
 @Composable
 fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val lang = state.lang()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("all") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
+    var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val listState = rememberLazyListState()
     val selectedId = state.selectedStationId
 
     val chargers = state.chargers
-    val searchIndex = remember(chargers) {
-        chargers?.sites?.associate { site ->
-            site.id to VoltariaSearch.normalize(listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" "))
-        }.orEmpty()
+    val quoteById = remember(state.quote) { state.quote?.sites?.associateBy { it.siteId }.orEmpty() }
+    val position = state.position
+    val cell = remember(position) { position?.let { GridCell15km.of(it) } }
+    val missionIds = remember(state.missions) { state.missions.orEmpty().map { it.id }.toSet() }
+    val tokens = remember(query) { VoltariaSearch.tokens(query) }
+    val searchIndex by produceState(initialValue = emptyMap<String, String>(), key1 = chargers) {
+        value = if (chargers == null) {
+            emptyMap()
+        } else {
+            withContext(Dispatchers.Default) {
+                chargers.sites.associate { site ->
+                    site.id to VoltariaSearch.normalize(
+                        listOfNotNull(site.id, site.code, site.city, site.operator, site.address, site.region).joinToString(" ")
+                    )
+                }
+            }
+        }
+    }
+    val stationModel by produceState(
+        initialValue = StationListModel(),
+        keys = arrayOf(chargers, searchIndex, tokens, cell, filter, quoteById, position, missionIds),
+    ) {
+        if (chargers == null) {
+            value = StationListModel(ready = false)
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            var pool: List<ChargerSite> = when {
+                tokens.isNotEmpty() -> chargers.sites.filter { site ->
+                    val haystack = searchIndex[site.id].orEmpty()
+                    tokens.all { haystack.contains(it) }
+                }
+                cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
+                else -> chargers.sites
+            }
+            pool = when (filter) {
+                // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
+                "free" -> pool.filter { quoteById[it.id]?.status == "available" }
+                "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
+                "quest" -> pool.filter { it.id in missionIds }
+                else -> pool
+            }
+            val sorted = when (filter) {
+                "cheapest", "all" -> pool.sortedWith(
+                    compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
+                        .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                        .thenBy { it.id }
+                )
+                else -> pool.sortedWith(
+                    compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                        .thenBy { it.id }
+                )
+            }
+            StationListModel(totalCount = sorted.size, items = groupColocatedStations(sorted), ready = true)
+        }
     }
 
     BrandListDetail(
@@ -70,44 +143,8 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
         onBack = { state.selectedStationId = null },
         modifier = Modifier.fillMaxSize(),
         list = {
-            val quoteById = state.quote?.sites?.associateBy { it.siteId }.orEmpty()
-            val position = state.position
-            val cell = position?.let { GridCell15km.of(it) }
-            val missionIds = state.missions.orEmpty().map { it.id }.toSet()
-            val tokens = VoltariaSearch.tokens(query)
-
-            val sorted: List<ChargerSite> = if (chargers == null) {
-                emptyList()
-            } else {
-                var pool: List<ChargerSite> = when {
-                    tokens.isNotEmpty() -> chargers.sites.filter { site ->
-                        val haystack = searchIndex[site.id].orEmpty()
-                        tokens.all { haystack.contains(it) }
-                    }
-                    cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
-                    else -> chargers.sites
-                }
-                pool = when (filter) {
-                    // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
-                    "free" -> pool.filter { quoteById[it.id]?.status == "available" }
-                    "dc" -> pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
-                    "quest" -> pool.filter { it.id in missionIds }
-                    else -> pool
-                }
-                when (filter) {
-                    "cheapest", "all" -> pool.sortedWith(
-                        compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
-                            .thenBy { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
-                            .thenBy { it.id }
-                    )
-                    else -> pool.sortedWith(
-                        compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
-                            .thenBy { it.id }
-                    )
-                }
-            }
-
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -138,6 +175,20 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         }
                     }
                 }
+                if (chargers != null && position != null && state.quoteFailed) {
+                    item(key = "quote_error") {
+                        BrandCard {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(stringResource(R.string.error_generic), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.ink, modifier = Modifier.weight(1f))
+                                OutlinedButton(onClick = { state.retryQuote() }) { Text(stringResource(R.string.retry)) }
+                            }
+                        }
+                    }
+                }
                 if (chargers == null) {
                     item(key = "offline") {
                         BrandCard {
@@ -149,7 +200,15 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                             }
                         }
                     }
-                } else if (sorted.isEmpty()) {
+                } else if (!stationModel.ready) {
+                    item(key = "computing") {
+                        BrandCard {
+                            Column(Modifier.padding(14.dp)) {
+                                Text(stringResource(R.string.postos_loading), color = LocalBrandColors.current.ink)
+                            }
+                        }
+                    }
+                } else if (stationModel.totalCount == 0) {
                     item(key = "empty") {
                         BrandCard {
                             Column(Modifier.padding(14.dp)) {
@@ -162,19 +221,35 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     }
                 } else {
                     item(key = "count") {
-                        Text(stringResource(R.string.postos_count, sorted.size), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
+                        Text(stringResource(R.string.postos_count, stationModel.totalCount), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
                     }
-                    items(items = sorted, key = { it.id }) { site ->
-                        StationRow(
-                            site = site,
-                            siteQuote = quoteById[site.id],
-                            distance = position?.let { metresBetween(it, site.at) },
-                            lang = lang,
-                            onClick = {
-                                state.selectedStationId = site.id
-                                state.stationTab = "precos"
-                            },
-                        )
+                    items(items = stationModel.items, key = { it.key }) { item ->
+                        when (item) {
+                            is StationListItem.Single -> StationRow(
+                                site = item.site,
+                                siteQuote = quoteById[item.site.id],
+                                distance = position?.let { metresBetween(it, item.site.at) },
+                                lang = lang,
+                                onClick = {
+                                    state.selectedStationId = item.site.id
+                                    state.stationTab = "precos"
+                                },
+                            )
+                            is StationListItem.Group -> StationGroupCard(
+                                group = item,
+                                expanded = item.key in expandedGroups,
+                                quoteById = quoteById,
+                                position = position,
+                                lang = lang,
+                                onToggle = {
+                                    expandedGroups = if (item.key in expandedGroups) expandedGroups - item.key else expandedGroups + item.key
+                                },
+                                onSelectStation = { id ->
+                                    state.selectedStationId = id
+                                    state.stationTab = "precos"
+                                },
+                            )
+                        }
                     }
                 }
                 item(key = "footer") { Spacer(Modifier.height(24.dp)) }
@@ -186,6 +261,124 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
             }
         },
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StationGroupCard(
+    group: StationListItem.Group,
+    expanded: Boolean,
+    quoteById: Map<String, SiteQuote>,
+    position: com.ocarroeletrico.core.common.Point?,
+    lang: String,
+    onToggle: () -> Unit,
+    onSelectStation: (String) -> Unit,
+) {
+    val brand = LocalBrandColors.current
+    val lead = group.lead
+    val nearest = position?.let { p -> group.sites.minOfOrNull { metresBetween(p, it.at) } }
+    val bestQuote = group.sites.mapNotNull { quoteById[it.id]?.best }.filter { it.total != null }.minByOrNull { it.total!! }
+    val anyAvailable = group.sites.any { quoteById[it.id]?.status == "available" }
+    val stateLabel = stringResource(if (expanded) R.string.station_group_expanded else R.string.station_group_collapsed)
+
+    BrandCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { stateDescription = stateLabel }
+                    .clickable(role = Role.Button, onClick = onToggle),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(group.operator, style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                        Text(
+                            listOfNotNull(lead.address, lead.city).joinToString(" · ").ifBlank { lead.id },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = brand.inkMuted,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        val bestTotal = bestQuote?.total
+                        if (bestTotal != null) {
+                            Text(formatEur(bestTotal, lang), style = MaterialTheme.typography.titleMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                            bestQuote.label?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted) }
+                        }
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusPill(stringResource(R.string.postos_count, group.sites.size), BrandPalette.carro)
+                    if (nearest != null) {
+                        StatusPill(
+                            if (nearest < 1000) stringResource(R.string.simple_km_away_m, nearest.roundToInt())
+                            else stringResource(R.string.simple_km_away, formatDecimal(nearest / 1000.0, 1, lang)),
+                            BrandPalette.nap,
+                        )
+                    }
+                    StatusPill(
+                        stringResource(
+                            if (group.dc) R.string.station_connector_dc else R.string.station_connector_ac,
+                            "${group.maxKw} kW",
+                        ),
+                        if (group.dc) BrandPalette.nap else BrandPalette.voltaria,
+                    )
+                    if (anyAvailable) StatusPill(stringResource(R.string.status_available), BrandPalette.ohmigo)
+                }
+                Text(
+                    if (expanded) stringResource(R.string.station_group_hide) else stringResource(R.string.station_group_show, group.sites.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = brand.ink(BrandPalette.carro),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = brand.line)
+                for (site in group.sites) {
+                    val sq = quoteById[site.id]
+                    val dist = position?.let { metresBetween(it, site.at) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onSelectStation(site.id) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(site.id, style = MaterialTheme.typography.bodyMedium, color = brand.ink, fontWeight = FontWeight.Bold)
+                            if (dist != null) {
+                                Text(
+                                    if (dist < 1000) stringResource(R.string.simple_km_away_m, dist.roundToInt())
+                                    else stringResource(R.string.simple_km_away, formatDecimal(dist / 1000.0, 1, lang)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = brand.inkMuted,
+                                )
+                            }
+                        }
+                        sq?.status?.let { status ->
+                            val (label, accent) = when (status) {
+                                "available" -> R.string.status_available to BrandPalette.ohmigo
+                                "unknown" -> R.string.status_unknown to BrandPalette.oop
+                                "charging" -> R.string.status_charging to BrandPalette.voltaria
+                                "outOfOrder", "inoperative" -> R.string.status_down to BrandPalette.carro
+                                else -> R.string.status_other to BrandPalette.oop
+                            }
+                            StatusPill(stringResource(label), accent)
+                        }
+                        sq?.best?.total?.let { total ->
+                            Text(formatEur(total, lang), style = MaterialTheme.typography.titleSmall, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -367,11 +560,14 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
                 onClick = { AgentIntents.openWeb(context, linksFor(siteId, lang == "en").page) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.station_open_oop)) }
+            val stationPriceSummary = listOfNotNull(siteQuote?.best?.label, siteQuote?.best?.total?.let { formatEur(it, lang) }).joinToString(" ")
+            val stationQuestion = stringResource(R.string.ai_q_station, siteId, site?.city ?: "Portugal", stationPriceSummary).trim()
+            val stationContext = stringResource(R.string.ai_context_station)
             TextButton(onClick = {
                 state.ask(
-                    "Posto $siteId em ${site?.city ?: "Portugal"}. ${siteQuote?.best?.label ?: ""} ${siteQuote?.best?.total?.let { formatEur(it, lang) } ?: ""}",
+                    stationQuestion,
                     com.ocarroeletrico.core.common.PromptMode.Completo,
-                    "carregar neste posto em Portugal",
+                    stationContext,
                 )
             }) { Text(stringResource(R.string.ask_ai)) }
         } else {

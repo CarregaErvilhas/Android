@@ -63,7 +63,6 @@ data class Vehicle(
     val catalogue: CatalogueRef? = null,
 ) {
     val custom: Boolean get() = catalogue == null
-    val displayName: String get() = displayName("Carro")
     fun displayName(fallback: String): String = nickname?.takeIf { it.isNotBlank() } ?: catalogue?.let { "${it.brand} ${it.model}" } ?: fallback
 
     /**
@@ -102,10 +101,18 @@ class Garage(vehicles: List<Vehicle> = emptyList(), selectedId: String? = null) 
     val selectedVehicle: Vehicle? get() = list.firstOrNull { it.id == selected } ?: list.firstOrNull()
     val selectedId: String? get() = selectedVehicle?.id
 
+    /**
+     * Adds [vehicle] to the garage. If a vehicle with the same id (for instance, the same
+     * catalogue version) is already present, selects and returns the existing entry instead of
+     * throwing or duplicating it.
+     */
     fun add(vehicle: Vehicle): Vehicle {
         require(vehicle.id.isNotBlank()) { "vehicle id" }
+        list.firstOrNull { it.id == vehicle.id }?.let { existing ->
+            selected = existing.id
+            return existing
+        }
         require(list.size < MAX_VEHICLES) { "a garage holds at most $MAX_VEHICLES vehicles" }
-        require(list.none { it.id == vehicle.id }) { "duplicate vehicle id ${vehicle.id}" }
         list += vehicle
         if (selected == null) selected = vehicle.id
         return vehicle

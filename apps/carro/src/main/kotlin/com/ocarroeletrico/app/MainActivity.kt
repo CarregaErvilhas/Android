@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.ocarroeletrico.uikit.applyThemeMode
 import java.util.Locale
 
 class CarroApp : Application() {
@@ -17,6 +18,7 @@ class CarroApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = AppGraph(this)
+        applyThemeMode(this, graph.settings.theme)
         // Cache TTLs are enforced before anything reads the cache: nothing on disk stays forever.
         graph.sweepCache()
     }
@@ -38,8 +40,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
         val graph = (application as CarroApp).graph
         setContent { CarroRoot(graph) }
     }

@@ -140,7 +140,7 @@ private fun GuideDetail(state: RenovaveisState, skill: Skill, onBack: () -> Unit
         Text(skill.title, style = MaterialTheme.typography.headlineSmall, color = brand.ink)
         Text(skill.description, style = MaterialTheme.typography.bodyMedium, color = brand.inkMuted)
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            val guideContext = listOf(skill.title, skill.description, skill.body.take(400)).filter { it.isNotBlank() }.joinToString(" — ")
+            val guideContext = listOf(skill.title, skill.description, skill.body.take(1200)).filter { it.isNotBlank() }.joinToString(" — ")
             TextButton(onClick = {
                 state.aiQuestion = "${skill.title}. $eli5Hint"
                 state.aiContext = guideContext

@@ -79,7 +79,12 @@ fun PrecosOmieScreen(state: CarroState) {
                 Text(stringResource(R.string.omie_chart_title), style = MaterialTheme.typography.titleMedium, color = brand.ink)
                 val hourly = omie.hourlyToday.sortedBy { it.hour }
                 if (hourly.isEmpty()) {
-                    Text(stringResource(R.string.omie_no_data), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    if (!state.omieTried) {
+                        Text(stringResource(R.string.loading), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    } else {
+                        Text(stringResource(R.string.omie_no_data), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        OutlinedButton(onClick = { state.retryOmie() }) { Text(stringResource(R.string.retry)) }
+                    }
                 } else {
                     val cheapest = hourly.minByOrNull { it.price }
                     val priciest = hourly.maxByOrNull { it.price }
@@ -160,12 +165,10 @@ fun PrecosOmieScreen(state: CarroState) {
                     for (tariff in results.take(8)) SimRow(tariff, lang)
                 }
                 Text(stringResource(R.string.simulador_breakdown), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                val simQuestion = stringResource(R.string.ai_q_simulador, state.simKwh)
+                val omieContext = stringResource(R.string.ai_context_omie)
                 TextButton(onClick = {
-                    state.ask(
-                        "Compara um tarifário CEME fixo com um indexado ao OMIE para ${state.simKwh} kWh por carregamento em Portugal.",
-                        PromptMode.Completo,
-                        "tarifários CEME e preços OMIE",
-                    )
+                    state.ask(simQuestion, PromptMode.Completo, omieContext)
                 }) { Text(stringResource(R.string.simulador_ai)) }
             }
         }
@@ -214,12 +217,15 @@ fun PrecosOmieScreen(state: CarroState) {
                     Text(stringResource(R.string.wallet_save_failed), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 }
                 Text(stringResource(R.string.wallet_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                val walletLabels = state.wallet.all.joinToString(", ") { it.label }
+                val walletQuestion = if (walletLabels.isBlank()) {
+                    stringResource(R.string.ai_q_wallet_empty)
+                } else {
+                    stringResource(R.string.ai_q_wallet, walletLabels)
+                }
+                val walletContext = stringResource(R.string.ai_context_wallet)
                 TextButton(onClick = {
-                    state.ask(
-                        "Com estes cartões (${state.wallet.all.joinToString(", ") { it.label }}), qual é o mais barato para carregar em casa e na rua em Portugal?",
-                        PromptMode.Completo,
-                        "A Minha Carteira e tarifários CEME",
-                    )
+                    state.ask(walletQuestion, PromptMode.Completo, walletContext)
                 }) { Text(stringResource(R.string.wallet_simulate_ai)) }
             }
         }

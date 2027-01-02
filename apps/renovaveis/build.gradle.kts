@@ -25,6 +25,15 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
         debug { applicationIdSuffix = ".debug" }
+        // What testers install: minified and non-debuggable like release, under its own id so it
+        // never blocks the signed release and does not trip Play Protect's debuggable-APK warning.
+        create("prototipo") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".prototipo"
+            versionNameSuffix = "-prototipo"
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks += "release"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

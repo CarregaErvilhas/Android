@@ -149,4 +149,27 @@ class UpdaterTest {
         assertEquals(null, store.etag)
         assertEquals(0L, store.lastCheckedMs)
     }
+
+    @Test
+    fun loadOnSeedPreservesLastCheckedMsForWeeklyThrottle() {
+        val seedDir: File = Files.createTempDirectory("voltaria-seed-only").toFile()
+        val hits = AtomicInteger()
+        val seenInm = AtomicReference<String?>()
+        serve("\"v-wrong\"", gzip(bundleJson(1, "Outra app", app = "renovaveis")), hits, seenInm)
+        val url = "http://localhost:${server!!.address.port}/voltaria-bundle-v1.json.gz"
+
+        val store = VoltariaStore(seedDir, gzip(bundleJson(1, "Semente")), expectedApp = "carro")
+        var now = 1_800_000_000_000L
+        val updater = VoltariaUpdater(store, EtagClient(JvmHttpTransport("test")), "carro", url) { now }
+
+        assertTrue(updater.refreshIfDue() is RefreshResult.Failed)
+        assertEquals(now, store.lastCheckedMs)
+
+        // Reading the seed bundle afterwards must keep lastCheckedMs so the weekly throttle still holds.
+        assertEquals("Semente", store.load().skills.first().title)
+        assertEquals(now, store.lastCheckedMs)
+        now += 3_600_000L
+        assertEquals(RefreshResult.Skipped, updater.refreshIfDue())
+        assertEquals(1, hits.get())
+    }
 }

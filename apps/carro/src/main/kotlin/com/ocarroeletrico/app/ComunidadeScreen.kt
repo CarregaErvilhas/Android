@@ -80,22 +80,36 @@ fun ComunidadeScreen(state: CarroState, onOpenPhoto: () -> Unit, onOpenUrl: (Str
                 Text(stringResource(R.string.comunidade_missions_line), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 val missions = state.missions
                 if (missions.isNullOrEmpty()) {
-                    Text(stringResource(R.string.comunidade_missions_empty), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
-                    if (state.missionsTried) {
+                    if (!state.missionsTried) {
+                        Text(stringResource(R.string.loading), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                    } else {
+                        Text(stringResource(R.string.comunidade_missions_empty), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                         OutlinedButton(onClick = { state.retryMissions() }) { Text(stringResource(R.string.retry)) }
                     }
                 } else {
-                    for (place in missions.take(8)) {
-                        val links = linksFor(place.id, lang == "en")
+                    val visibleMissions = missions.take(8)
+                    var selectedMissionId by remember(visibleMissions) {
+                        mutableStateOf(visibleMissions.firstOrNull { it.asks.isNotEmpty() }?.id ?: visibleMissions.first().id)
+                    }
+                    val selectedMission = visibleMissions.firstOrNull { it.id == selectedMissionId } ?: visibleMissions.first()
+                    for (place in visibleMissions) {
+                        val isSelected = place.id == selectedMission.id
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenUrl(links.page) }
+                                .clickable { selectedMissionId = place.id }
                                 .padding(vertical = 4.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(place.name.of(lang), style = MaterialTheme.typography.titleSmall, color = brand.ink, modifier = Modifier.weight(1f))
+                                Text(
+                                    place.name.of(lang),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = if (isSelected) brand.ink(BrandPalette.oop) else brand.ink,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (isSelected) StatusPill(stringResource(R.string.comunidade_mission_selected), BrandPalette.ohmigo)
                                 if (place.photo) StatusPill(stringResource(R.string.comunidade_mission_photo), BrandPalette.oop)
                                 if (place.maybe) StatusPill(stringResource(R.string.comunidade_mission_maybe), BrandPalette.carro)
                                 if (place.asks.isNotEmpty()) StatusPill(stringResource(R.string.comunidade_mission_ask, place.asks.size), BrandPalette.nap)
@@ -103,8 +117,7 @@ fun ComunidadeScreen(state: CarroState, onOpenPhoto: () -> Unit, onOpenUrl: (Str
                             Text(place.id, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted)
                         }
                     }
-                    val first = missions.first()
-                    val links = linksFor(first.id, lang == "en")
+                    val links = linksFor(selectedMission.id, lang == "en")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = onOpenPhoto, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.comunidade_photo_btn), maxLines = 1) }
                         OutlinedButton(onClick = { onOpenUrl(links.page) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.comunidade_answer_btn), maxLines = 1) }

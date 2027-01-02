@@ -1,5 +1,14 @@
 package com.ocarroeletrico.uikit
 
+import android.app.Activity
+import android.app.UiModeManager
+import android.content.Context
+import android.content.ContextWrapper
+import android.graphics.Color as AndroidColor
+import android.os.Build
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -8,8 +17,10 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -18,6 +29,7 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 
 /** System, light or dark, as the three-state switch in the profile sheet. */
 enum class ThemeChoice { System, Light, Dark }
@@ -159,6 +171,18 @@ private val BrandShapes = Shapes(
     extraLarge = androidx.compose.foundation.shape.RoundedCornerShape(28.dp),
 )
 
+/** Syncs Android's per-app night mode (API 31+) so system sheets, dialogs and window frames match [choice]. */
+fun applyThemeMode(context: Context, choice: ThemeChoice) {
+    if (Build.VERSION.SDK_INT >= 31) {
+        val mode = when (choice) {
+            ThemeChoice.System -> UiModeManager.MODE_NIGHT_AUTO
+            ThemeChoice.Light -> UiModeManager.MODE_NIGHT_NO
+            ThemeChoice.Dark -> UiModeManager.MODE_NIGHT_YES
+        }
+        context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(mode)
+    }
+}
+
 /** The group's theme: system/light/dark, high contrast option, Nunito, slate neutrals. */
 @Composable
 fun BrandTheme(
@@ -189,7 +213,47 @@ fun BrandTheme(
     } else {
         BrandColors(Color(0xFFF6F8FB), Color.White, Color(0xFFEDF1F7), Color(0xFF0F172A), Color(0xFF475569), Color(0xFF64748B), Color(0xFFDBE2EC), false, false)
     }
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        DisposableEffect(view, dark) {
+            val activity = findHostActivity(view.context)
+            if (activity is ComponentActivity) {
+                val style = if (dark) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+            var pending: Runnable? = null
+            if (activity != null) {
+                val decorView = activity.window.decorView
+                val applyBars = Runnable {
+                    val controller = WindowCompat.getInsetsController(activity.window, decorView)
+                    controller.isAppearanceLightStatusBars = !dark
+                    controller.isAppearanceLightNavigationBars = !dark
+                }
+                applyBars.run()
+                decorView.post(applyBars)
+                pending = applyBars
+            }
+            onDispose {
+                if (activity != null && pending != null) {
+                    activity.window.decorView.removeCallbacks(pending)
+                }
+            }
+        }
+    }
     CompositionLocalProvider(LocalBrandColors provides brand) {
         MaterialTheme(colorScheme = scheme, typography = BrandTypography, shapes = BrandShapes, content = content)
     }
+}
+
+private fun findHostActivity(context: Context): Activity? {
+    var current: Context? = context
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
