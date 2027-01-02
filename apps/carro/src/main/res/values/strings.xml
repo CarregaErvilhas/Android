@@ -301,6 +301,10 @@
     <string name="postos_loading">Loading stations…</string>
     <string name="postos_offline">No network to load the stations.</string>
     <string name="postos_count">%1$d stations</string>
+    <string name="station_group_show">Show all %1$d stations ▾</string>
+    <string name="station_group_hide">Hide stations ▴</string>
+    <string name="station_group_expanded">Expanded</string>
+    <string name="station_group_collapsed">Collapsed</string>
     <string name="station_view">See</string>
     <string name="simulador_popular">Popular</string>
     <string name="simulador_voltage_mt">Medium voltage</string>

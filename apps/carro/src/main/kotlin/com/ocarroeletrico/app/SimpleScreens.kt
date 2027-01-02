@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ocarroeletrico.core.common.PromptMode
 import com.ocarroeletrico.core.common.metresBetween
+import com.ocarroeletrico.core.network.isSameColocatedGroup
 import com.ocarroeletrico.core.pricing.QuoteOption
 import com.ocarroeletrico.core.pricing.SiteQuote
 import com.ocarroeletrico.uikit.BrandCard
@@ -167,9 +168,27 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
             }
         }
 
-        if (ranked.size > 1) {
+        // Prefer distinct locations/powers for the secondary options so co-located identical posts
+        // do not repeat the top recommendation three times.
+        val distinctOthers = buildList {
+            val chosen = mutableListOf(bestSite)
+            for (candidate in ranked.drop(1)) {
+                val candData = chargers?.site(candidate.siteId)
+                val sameAsChosen = candData != null && chosen.any { picked ->
+                    val pickedData = chargers.site(picked.siteId) ?: return@any false
+                    isSameColocatedGroup(pickedData, candData)
+                }
+                if (!sameAsChosen) {
+                    add(candidate)
+                    chosen += candidate
+                    if (size == 2) break
+                }
+            }
+        }
+        val otherOptions = if (distinctOthers.isNotEmpty()) distinctOthers else ranked.drop(1).take(2)
+        if (otherOptions.isNotEmpty()) {
             SectionHeading(stringResource(R.string.simple_other_options))
-            for (site in ranked.drop(1).take(2)) {
+            for (site in otherOptions) {
                 BrandCard(Modifier.clickable { onOpenStation(site.siteId) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

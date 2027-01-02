@@ -4,8 +4,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -25,16 +29,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ocarroeletrico.core.common.metresBetween
 import com.ocarroeletrico.core.network.ChargerSite
 import com.ocarroeletrico.core.network.GridCell15km
+import com.ocarroeletrico.core.network.StationListItem
+import com.ocarroeletrico.core.network.groupColocatedStations
 import com.ocarroeletrico.core.oop.linksFor
 import com.ocarroeletrico.core.pricing.QuoteOption
 import com.ocarroeletrico.core.pricing.SiteQuote
@@ -56,6 +66,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val lang = state.lang()
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("all") }
+    var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val selectedId = state.selectedStationId
 
     val chargers = state.chargers
@@ -106,6 +117,8 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     )
                 }
             }
+
+            val listItems = remember(sorted) { groupColocatedStations(sorted) }
 
             LazyColumn(
                 modifier = Modifier
@@ -178,17 +191,33 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                     item(key = "count") {
                         Text(stringResource(R.string.postos_count, sorted.size), style = MaterialTheme.typography.labelMedium, color = LocalBrandColors.current.inkMuted)
                     }
-                    items(items = sorted, key = { it.id }) { site ->
-                        StationRow(
-                            site = site,
-                            siteQuote = quoteById[site.id],
-                            distance = position?.let { metresBetween(it, site.at) },
-                            lang = lang,
-                            onClick = {
-                                state.selectedStationId = site.id
-                                state.stationTab = "precos"
-                            },
-                        )
+                    items(items = listItems, key = { it.key }) { item ->
+                        when (item) {
+                            is StationListItem.Single -> StationRow(
+                                site = item.site,
+                                siteQuote = quoteById[item.site.id],
+                                distance = position?.let { metresBetween(it, item.site.at) },
+                                lang = lang,
+                                onClick = {
+                                    state.selectedStationId = item.site.id
+                                    state.stationTab = "precos"
+                                },
+                            )
+                            is StationListItem.Group -> StationGroupCard(
+                                group = item,
+                                expanded = item.key in expandedGroups,
+                                quoteById = quoteById,
+                                position = position,
+                                lang = lang,
+                                onToggle = {
+                                    expandedGroups = if (item.key in expandedGroups) expandedGroups - item.key else expandedGroups + item.key
+                                },
+                                onSelectStation = { id ->
+                                    state.selectedStationId = id
+                                    state.stationTab = "precos"
+                                },
+                            )
+                        }
                     }
                 }
                 item(key = "footer") { Spacer(Modifier.height(24.dp)) }
@@ -200,6 +229,124 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
             }
         },
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StationGroupCard(
+    group: StationListItem.Group,
+    expanded: Boolean,
+    quoteById: Map<String, SiteQuote>,
+    position: com.ocarroeletrico.core.common.Point?,
+    lang: String,
+    onToggle: () -> Unit,
+    onSelectStation: (String) -> Unit,
+) {
+    val brand = LocalBrandColors.current
+    val lead = group.lead
+    val nearest = position?.let { p -> group.sites.minOfOrNull { metresBetween(p, it.at) } }
+    val bestQuote = group.sites.mapNotNull { quoteById[it.id]?.best }.filter { it.total != null }.minByOrNull { it.total!! }
+    val anyAvailable = group.sites.any { quoteById[it.id]?.status == "available" }
+    val stateLabel = stringResource(if (expanded) R.string.station_group_expanded else R.string.station_group_collapsed)
+
+    BrandCard {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .semantics { stateDescription = stateLabel }
+                    .clickable(role = Role.Button, onClick = onToggle),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(group.operator, style = MaterialTheme.typography.titleMedium, color = brand.ink)
+                        Text(
+                            listOfNotNull(lead.address, lead.city).joinToString(" · ").ifBlank { lead.id },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = brand.inkMuted,
+                        )
+                    }
+                    Column(horizontalAlignment = Alignment.End) {
+                        val bestTotal = bestQuote?.total
+                        if (bestTotal != null) {
+                            Text(formatEur(bestTotal, lang), style = MaterialTheme.typography.titleMedium, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                            bestQuote.label?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = brand.inkMuted) }
+                        }
+                    }
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    StatusPill(stringResource(R.string.postos_count, group.sites.size), BrandPalette.carro)
+                    if (nearest != null) {
+                        StatusPill(
+                            if (nearest < 1000) stringResource(R.string.simple_km_away_m, nearest.roundToInt())
+                            else stringResource(R.string.simple_km_away, formatDecimal(nearest / 1000.0, 1, lang)),
+                            BrandPalette.nap,
+                        )
+                    }
+                    StatusPill(
+                        stringResource(
+                            if (group.dc) R.string.station_connector_dc else R.string.station_connector_ac,
+                            "${group.maxKw} kW",
+                        ),
+                        if (group.dc) BrandPalette.nap else BrandPalette.voltaria,
+                    )
+                    if (anyAvailable) StatusPill(stringResource(R.string.status_available), BrandPalette.ohmigo)
+                }
+                Text(
+                    if (expanded) stringResource(R.string.station_group_hide) else stringResource(R.string.station_group_show, group.sites.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = brand.ink(BrandPalette.carro),
+                    fontWeight = FontWeight.Bold,
+                )
+            }
+            if (expanded) {
+                HorizontalDivider(color = brand.line)
+                for (site in group.sites) {
+                    val sq = quoteById[site.id]
+                    val dist = position?.let { metresBetween(it, site.at) }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .clickable(role = Role.Button) { onSelectStation(site.id) }
+                            .padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(site.id, style = MaterialTheme.typography.bodyMedium, color = brand.ink, fontWeight = FontWeight.Bold)
+                            if (dist != null) {
+                                Text(
+                                    if (dist < 1000) stringResource(R.string.simple_km_away_m, dist.roundToInt())
+                                    else stringResource(R.string.simple_km_away, formatDecimal(dist / 1000.0, 1, lang)),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = brand.inkMuted,
+                                )
+                            }
+                        }
+                        sq?.status?.let { status ->
+                            val (label, accent) = when (status) {
+                                "available" -> R.string.status_available to BrandPalette.ohmigo
+                                "unknown" -> R.string.status_unknown to BrandPalette.oop
+                                "charging" -> R.string.status_charging to BrandPalette.voltaria
+                                "outOfOrder", "inoperative" -> R.string.status_down to BrandPalette.carro
+                                else -> R.string.status_other to BrandPalette.oop
+                            }
+                            StatusPill(stringResource(label), accent)
+                        }
+                        sq?.best?.total?.let { total ->
+                            Text(formatEur(total, lang), style = MaterialTheme.typography.titleSmall, color = brand.ink(BrandPalette.ohmigo), fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable

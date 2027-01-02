@@ -301,6 +301,10 @@
     <string name="postos_loading">A carregar postos…</string>
     <string name="postos_offline">Sem rede para carregar os postos.</string>
     <string name="postos_count">%1$d postos</string>
+    <string name="station_group_show">Ver os %1$d postos ▾</string>
+    <string name="station_group_hide">Ocultar postos ▴</string>
+    <string name="station_group_expanded">Expandido</string>
+    <string name="station_group_collapsed">Recolhido</string>
     <string name="station_view">Ver</string>
     <string name="simulador_popular">Popular</string>
     <string name="simulador_voltage_mt">Média tensão</string>
