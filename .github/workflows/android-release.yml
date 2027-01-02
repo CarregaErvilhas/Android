@@ -205,6 +205,15 @@ jobs:
 
           Certificate SHA-256: \`$CERT_SHA256\`
           EOF
+          # Re-check existing releases at publish time so a delayed approval or re-run of an older
+          # commit can never publish an older version or point GitHub's "latest" release backwards.
+          newest=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' \
+            | sed -nE 's/^carro-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?))$/\1/p' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          if [ -n "$newest" ] && { [ "$VERSION" = "$newest" ] || [ "$(printf '%s\n' "$VERSION" "$newest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$newest" ]; }; then
+            echo "::error::carro-v$VERSION is not newer than existing release carro-v$newest; refusing to publish"
+            exit 1
+          fi
           # A tag left by somebody on another commit would be used as it is.
           tagged=$(gh api "repos/$GH_REPO/git/matching-refs/tags/carro-v$VERSION" --jq ".[] | select(.ref == \"refs/tags/carro-v$VERSION\") | .ref")
           if [ -n "$tagged" ] && [ "$(gh api "repos/$GH_REPO/commits/carro-v$VERSION" --jq .sha)" != "$GITHUB_SHA" ]; then
@@ -274,6 +283,13 @@ jobs:
 
           Certificate SHA-256: \`$CERT_SHA256\`
           EOF
+          newest=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' \
+            | sed -nE 's/^renovaveis-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?))$/\1/p' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          if [ -n "$newest" ] && { [ "$VERSION" = "$newest" ] || [ "$(printf '%s\n' "$VERSION" "$newest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$newest" ]; }; then
+            echo "::error::renovaveis-v$VERSION is not newer than existing release renovaveis-v$newest; refusing to publish"
+            exit 1
+          fi
           tagged=$(gh api "repos/$GH_REPO/git/matching-refs/tags/renovaveis-v$VERSION" --jq ".[] | select(.ref == \"refs/tags/renovaveis-v$VERSION\") | .ref")
           if [ -n "$tagged" ] && [ "$(gh api "repos/$GH_REPO/commits/renovaveis-v$VERSION" --jq .sha)" != "$GITHUB_SHA" ]; then
             echo "::error::renovaveis-v$VERSION already exists, on another commit"
