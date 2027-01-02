@@ -45,19 +45,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 0
       - id: check
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_APP: ${{ inputs.app }}
-          BEFORE_SHA: ${{ github.event.before }}
         shell: bash
         run: |
           set -euo pipefail
           gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/releases"
 
+          # On push, check every app so a queued run replaced by another push in the concurrency
+          # group never silently drops a pending release: release-version.sh skips already-out tags.
           candidates=()
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             case "$INPUT_APP" in
@@ -66,14 +66,6 @@ jobs:
               both|"") candidates=(carro renovaveis) ;;
               *) echo "::error::Unexpected app input '$INPUT_APP'" >&2; exit 1 ;;
             esac
-          elif [ -n "$BEFORE_SHA" ] && git cat-file -e "${BEFORE_SHA}^{commit}" 2>/dev/null; then
-            changed=$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- apps/carro/build.gradle.kts apps/renovaveis/build.gradle.kts)
-            if grep -qxF "apps/carro/build.gradle.kts" <<< "$changed"; then
-              candidates+=(carro)
-            fi
-            if grep -qxF "apps/renovaveis/build.gradle.kts" <<< "$changed"; then
-              candidates+=(renovaveis)
-            fi
           else
             candidates=(carro renovaveis)
           fi
