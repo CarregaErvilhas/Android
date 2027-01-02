@@ -514,7 +514,16 @@ fun CarroRoot(graph: AppGraph) {
                 },
                 modifier = Modifier.fillMaxSize().background(brand.appBackground),
             ) {
-                Column(Modifier.fillMaxSize().background(brand.appBackground).safeDrawingPadding()) {
+                // BrandNavigationSuite consumes the exact pixels occupied by the bottom bar or side
+                // rail, so safeDrawingPadding() here keeps bottom content clear of system bars in
+                // rail layout and shrinks scroll viewports to the top edge of the IME without
+                // leaving a blank gap above the keyboard.
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .background(brand.appBackground)
+                        .safeDrawingPadding(),
+                ) {
                     BrandTopBar(
                         title = stringResource(R.string.app_name),
                         subtitle = stringResource(R.string.app_subtitle),

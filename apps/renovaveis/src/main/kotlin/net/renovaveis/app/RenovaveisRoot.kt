@@ -199,7 +199,12 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
             onSelect = { tab = it; openGuide = null },
             modifier = Modifier.fillMaxSize().background(brand.appBackground),
         ) {
-            Column(Modifier.fillMaxSize().background(brand.appBackground).safeDrawingPadding()) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .background(brand.appBackground)
+                    .safeDrawingPadding(),
+            ) {
                 // Top bar: mascot, title, Ask AI and Settings. No vehicle chip: this app is about the home.
                 Row(
                     modifier = Modifier

@@ -41,4 +41,5 @@
     <string name="uikit_back">Voltar</string>
     <string name="uikit_loading">A carregar</string>
     <string name="uikit_retry">Tentar de novo</string>
+    <string name="uikit_clear_search">Limpar pesquisa</string>
 </resources>
