@@ -72,20 +72,25 @@ import kotlin.math.roundToInt
 private data class StationListModel(
     val totalCount: Int = 0,
     val items: List<StationListItem> = emptyList(),
+    val searchLead: ChargerSite? = null,
     val ready: Boolean = false,
 )
 
 /** Complete mode, tab 1: stations from Postos PT, priced by ohmigo's single engine. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
+fun PostosScreen(
+    state: CarroState,
+    viewMode: String,
+    onViewModeChange: (String) -> Unit,
+    onLocate: () -> Unit,
+) {
     val lang = state.lang()
     var query by rememberSaveable { mutableStateOf("") }
     var sortCheapest by rememberSaveable { mutableStateOf(true) }
     var onlyFree by rememberSaveable { mutableStateOf(false) }
     var onlyDc by rememberSaveable { mutableStateOf(false) }
     var onlyQuest by rememberSaveable { mutableStateOf(false) }
-    var viewMode by rememberSaveable { mutableStateOf("list") }
     var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val listState = rememberLazyListState()
     val mapState = rememberPostosMapState(state.position)
@@ -132,10 +137,20 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                 viewMode == "list" && cell != null -> chargers.sites.filter { cell.contains(it.lat, it.lon) }
                 else -> chargers.sites
             }
-            // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
-            if (onlyFree) pool = pool.filter { quoteById[it.id]?.status == "available" }
             if (onlyDc) pool = pool.filter { site -> site.points.any { it.dc && (it.kw ?: 0.0) >= 50.0 } }
             if (onlyQuest) pool = pool.filter { it.id in missionIds }
+            // Pick the search quote target before the quote-dependent availability filter runs,
+            // so enabling "Livres agora" with no cached quotes still quotes the searched area.
+            val searchLead = if (tokens.isNotEmpty()) {
+                pool.minWithOrNull(
+                    compareBy<ChargerSite> { site -> position?.let { metresBetween(it, site.at) } ?: Double.MAX_VALUE }
+                        .thenBy { it.id }
+                )
+            } else {
+                null
+            }
+            // Only confirmed availability: "unknown" is labelled Unknown elsewhere and is not "free now".
+            if (onlyFree) pool = pool.filter { quoteById[it.id]?.status == "available" }
             val sorted = if (sortCheapest) {
                 pool.sortedWith(
                     compareBy<ChargerSite> { quoteById[it.id]?.best?.total ?: Double.MAX_VALUE }
@@ -148,21 +163,14 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         .thenBy { it.id }
                 )
             }
-            StationListModel(totalCount = sorted.size, items = groupColocatedStations(sorted), ready = true)
+            StationListModel(totalCount = sorted.size, items = groupColocatedStations(sorted), searchLead = searchLead, ready = true)
         }
     }
 
-    // When searching in list mode without GPS, automatically quote the canonical 15 km cell of the
-    // top match so prices and live status appear right in the search results.
-    val topSearchLead = remember(tokens, stationModel.items) {
-        if (tokens.isEmpty()) null else when (val first = stationModel.items.firstOrNull()) {
-            is StationListItem.Single -> first.site
-            is StationListItem.Group -> first.lead
-            null -> null
-        }
-    }
-    LaunchedEffect(topSearchLead?.id) {
-        val lead = topSearchLead ?: return@LaunchedEffect
+    // When searching without GPS, automatically quote the canonical 15 km cell of the top
+    // catalogue match so prices and live status populate even when "Livres agora" is active.
+    LaunchedEffect(stationModel.searchLead?.id) {
+        val lead = stationModel.searchLead ?: return@LaunchedEffect
         delay(450)
         state.browseCell = GridCell15km.of(lead.at)
     }
@@ -198,7 +206,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                                 if (next) state.requestMissions()
                             },
                             viewMode = viewMode,
-                            onViewModeChange = { viewMode = it },
+                            onViewModeChange = onViewModeChange,
                             hasPosition = state.position != null,
                             onLocate = onLocate,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
@@ -257,7 +265,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                                 if (next) state.requestMissions()
                             },
                             viewMode = viewMode,
-                            onViewModeChange = { viewMode = it },
+                            onViewModeChange = onViewModeChange,
                             hasPosition = state.position != null,
                             onLocate = onLocate,
                             modifier = Modifier.padding(top = 6.dp),
