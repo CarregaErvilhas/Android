@@ -368,8 +368,21 @@ fun PostosMapPane(
     val fontResolver = LocalFontFamilyResolver.current
     val townTextStyle = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
 
+    var lastRenderedData by remember { mutableStateOf<Triple<BaseMap?, AroundStreets, MapPalette>?>(null) }
+
     LaunchedEffect(viewport, baseMap, around, palette) {
         if (viewport.widthPx <= 0 || viewport.heightPx <= 0) return@LaunchedEffect
+        val dataKey = Triple(baseMap, around, palette)
+        val prev = rendered
+        val sameCanvasAndData = prev != null &&
+            prev.viewport.widthPx == viewport.widthPx &&
+            prev.viewport.heightPx == viewport.heightPx &&
+            lastRenderedData == dataKey
+        // During active pan/zoom, let the GPU-transformed previous bitmap track gestures at full
+        // frame rate and re-render a crisp bitmap as soon as the gesture slows or stops.
+        if (sameCanvasAndData && prev.viewport != viewport) {
+            delay(70)
+        }
         val streetsList = around.streets
         val streetsMissing = around.missing
         val currentBase = baseMap
@@ -385,6 +398,7 @@ fun PostosMapPane(
             }
             renderMapBitmap(viewport, ground, streetsList, palette, density, fontResolver, townTextStyle)
         }
+        lastRenderedData = dataKey
     }
 
     val clusterGapPx = with(density) { 34.dp.toPx() }

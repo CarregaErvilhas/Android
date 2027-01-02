@@ -287,9 +287,12 @@ fun RenovaveisRoot(graph: RenovaveisGraph) {
                                 selected = state.bcp47() == tag,
                                 onClick = {
                                     state.updateLanguage(context, tag)
-                                    sheet = null
-                                    // Before Android 13 the resources only change on recreation.
-                                    if (Build.VERSION.SDK_INT < 33) findActivity(context)?.recreate()
+                                    // On Android 13+ MainActivity handles locale|layoutDirection in-place;
+                                    // older APIs still need recreate() to swap string resources.
+                                    if (Build.VERSION.SDK_INT < 33) {
+                                        sheet = null
+                                        findActivity(context)?.recreate()
+                                    }
                                 },
                                 shape = SegmentedButtonDefaults.itemShape(index = index, count = languages.size),
                             ) { Text(label, maxLines = 1) }

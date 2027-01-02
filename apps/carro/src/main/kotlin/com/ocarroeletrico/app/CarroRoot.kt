@@ -300,7 +300,7 @@ fun CarroRoot(graph: AppGraph) {
         var sheet by remember { mutableStateOf<String?>(null) }
         var showAbout by rememberSaveable { mutableStateOf(false) }
 
-        // Location is asked only when the person taps "Onde estou".
+        // Location is asked only when the person taps "Perto de mim".
         fun fetchFresh() {
             state.locating = true
             requestFreshLocation(context) { point ->
@@ -468,20 +468,29 @@ fun CarroRoot(graph: AppGraph) {
 
         val destinations = if (mode == AppMode.Simple) {
             listOf(
-                NavDest("carregar", stringResource(R.string.tab_carregar), R.drawable.ic_nav_charge),
-                NavDest("boa_hora", stringResource(R.string.tab_boa_hora), R.drawable.ic_nav_time),
-                NavDest("duvidas", stringResource(R.string.tab_duvidas), R.drawable.ic_nav_help),
+                NavDest("carregar", stringResource(R.string.tab_carregar), R.drawable.ic_nav_charge, Mascot.Ohmigo),
+                NavDest("boa_hora", stringResource(R.string.tab_boa_hora), R.drawable.ic_nav_time, Mascot.Ceme),
+                NavDest("duvidas", stringResource(R.string.tab_duvidas), R.drawable.ic_nav_help, Mascot.Voltaria),
             )
         } else {
             listOf(
-                NavDest("postos", stringResource(R.string.tab_postos), R.drawable.ic_nav_map),
-                NavDest("precos", stringResource(R.string.tab_precos), R.drawable.ic_nav_omie),
-                NavDest("guias", stringResource(R.string.tab_guias), R.drawable.ic_nav_book),
-                NavDest("comunidade", stringResource(R.string.tab_comunidade), R.drawable.ic_nav_community),
+                NavDest("postos", stringResource(R.string.tab_postos), R.drawable.ic_nav_map, Mascot.Nap),
+                NavDest("precos", stringResource(R.string.tab_precos), R.drawable.ic_nav_omie, Mascot.Ceme),
+                NavDest("guias", stringResource(R.string.tab_guias), R.drawable.ic_nav_book, Mascot.Voltaria),
+                NavDest("comunidade", stringResource(R.string.tab_comunidade), R.drawable.ic_nav_community, Mascot.Oop),
             )
         }
 
-        val defaultAiQuestion = stringResource(defaultQuestionRes(tab))
+        val walletLabels = state.wallet.all.joinToString(", ") { it.label }
+        val defaultAiQuestion = when (tab) {
+            "precos" -> if (walletLabels.isNotBlank()) {
+                stringResource(R.string.ai_q_wallet, walletLabels)
+            } else {
+                stringResource(R.string.ai_q_simulador, state.simKwh)
+            }
+            else -> stringResource(defaultQuestionRes(tab))
+        }
+        val defaultAiContext = if (tab == "precos") stringResource(R.string.ai_context_omie) else null
         val defaultCarName = stringResource(com.ocarroeletrico.uikit.R.string.uikit_vehicle_default)
         val vehicleChips = state.garage.all.map { VehicleChipItem(it.id, it.displayName(defaultCarName), "${it.startPct}→${it.targetPct}%") }
 
@@ -530,7 +539,7 @@ fun CarroRoot(graph: AppGraph) {
                         subtitle = stringResource(R.string.app_subtitle),
                         mascot = Mascot.Lince,
                         askAiLabel = stringResource(R.string.ask_ai),
-                        onAskAi = { state.ask(defaultAiQuestion, state.aiMode, null) },
+                        onAskAi = { state.ask(defaultAiQuestion, state.aiMode, defaultAiContext) },
                         vehicles = vehicleChips,
                         selectedVehicleId = state.garage.selectedId,
                         onSelectVehicle = { id -> if (state.garage.select(id)) state.commitGarage() },
@@ -615,9 +624,12 @@ fun CarroRoot(graph: AppGraph) {
                     onLanguageChange = { tag ->
                         state.language = tag
                         graph.settings.applyLanguage(context, tag)
-                        sheet = null
-                        // Before Android 13 the resources only change on recreation.
-                        if (Build.VERSION.SDK_INT < 33) findActivity(context)?.recreate()
+                        // On Android 13+ MainActivity handles locale|layoutDirection in-place with
+                        // zero recreation flash; older APIs still need recreate() to swap strings.
+                        if (Build.VERSION.SDK_INT < 33) {
+                            sheet = null
+                            findActivity(context)?.recreate()
+                        }
                     },
                     onOpenAbout = { sheet = null; showAbout = true },
                 )

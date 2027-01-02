@@ -17,7 +17,7 @@
     <string name="tab_comunidade">Community</string>
 
     <!-- Location -->
-    <string name="where_am_i">Where am I</string>
+    <string name="where_am_i">Near me</string>
     <string name="locating">Getting your area…</string>
     <string name="location_rationale_title">Your location stays on this phone</string>
     <string name="location_rationale_body">It is used to sort nearby stations on the phone and to pick a fixed 15 km cell when asking ohmigo for prices. It is kept in memory only, never written to disk, and never sent.</string>
@@ -86,6 +86,7 @@
     <string name="filter_free">Free</string>
     <string name="filter_dc">≥ 50 kW</string>
     <string name="filter_quest">#CaçaAosPostos</string>
+    <string name="filter_quest_info">#CaçaAosPostos shows stations missing a real photo or with open questions from other drivers on olh\'o\'posto. Help out when you are parked there.</string>
     <string name="postos_view_list">List</string>
     <string name="postos_view_map">Map</string>
     <string name="map_desc">Charging stations map</string>
@@ -158,11 +159,9 @@
     <string name="wallet_mine">Mine</string>
     <string name="wallet_save_failed">Could not save the wallet on this phone. The change stays only until the app closes.</string>
     <string name="wallet_note">Only the CEME tariff ids you mark as yours are sent to ohmigo. Everything stays encrypted on the phone.</string>
-    <string name="wallet_simulate_ai">Ask AI: compare my fixed tariff with an indexed one</string>
     <string name="wallet_kind_ceme">CEME card</string>
     <string name="wallet_kind_direct">Direct app</string>
     <string name="wallet_kind_adhoc">Bank card at the charger</string>
-    <string name="simulador_ai">Ask AI: compare a fixed tariff with an indexed one</string>
 
     <!-- Complete mode: Guides & Law -->
     <string name="guias_title">Guides &amp; Law</string>
@@ -195,7 +194,7 @@
     <string name="comunidade_banner_who">olh\'o\'posto · Community</string>
     <string name="comunidade_banner_line">Add photos or answer questions when you are stopped. No GPS in the background.</string>
     <string name="comunidade_missions">Missions #CaçaAosPostos</string>
-    <string name="comunidade_missions_line">Places that need a photo or an answer, loaded only when you open this tab.</string>
+    <string name="comunidade_missions_line">#CaçaAosPostos lists stations that still need a real photo or an answer on olh\'o\'posto. The list is loaded only when you open this tab.</string>
     <string name="comunidade_missions_empty">No missions loaded. Connect to the internet to fetch the list.</string>
     <string name="comunidade_mission_photo">Photo wanted</string>
     <string name="comunidade_mission_ask">%1$d open questions</string>
@@ -291,7 +290,6 @@
     <string name="ai_context_duvida_rua">charging on the street in Portugal</string>
     <string name="ai_context_duvida_bateria">electric car battery</string>
     <string name="ai_context_omie">CEME tariffs and OMIE prices</string>
-    <string name="ai_context_wallet">My wallet and CEME tariffs</string>
     <string name="ai_context_station">charging at this station in Portugal</string>
     <string name="ai_q_carregar">How do I choose where to charge my electric car in Portugal?</string>
     <string name="ai_q_boa_hora">When is electricity cheapest to charge an electric car in Portugal?</string>
@@ -300,7 +298,6 @@
     <string name="ai_q_precos">What is the difference between a fixed CEME tariff and one indexed to OMIE?</string>
     <string name="ai_q_simulador">Compare a fixed CEME tariff with one indexed to OMIE for %1$d kWh per charge in Portugal.</string>
     <string name="ai_q_wallet">With these cards (%1$s), which is cheapest to charge at home and on the street in Portugal?</string>
-    <string name="ai_q_wallet_empty">Which CEME card or app is worth having to charge an electric car in Portugal?</string>
     <string name="ai_q_station">Station %1$s in %2$s. %3$s</string>
     <string name="ai_q_guias">What does Portuguese law say about charging an electric car at home?</string>
     <string name="ai_q_comunidade">How can I help the olh\'o\'posto community?</string>

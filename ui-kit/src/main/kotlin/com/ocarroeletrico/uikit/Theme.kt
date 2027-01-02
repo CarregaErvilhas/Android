@@ -5,11 +5,15 @@ import android.app.UiModeManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.graphics.Color as AndroidColor
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
@@ -18,8 +22,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.TextStyle
@@ -237,7 +243,7 @@ fun BrandTheme(
         ThemeChoice.Light -> false
         ThemeChoice.Dark -> true
     }
-    val scheme = when {
+    val targetScheme = when {
         highContrast && dark -> DarkHighContrast
         highContrast -> LightHighContrast
         palette == AppThemePalette.Carro && dark -> CarroDarkScheme
@@ -245,7 +251,7 @@ fun BrandTheme(
         dark -> DarkScheme
         else -> LightScheme
     }
-    val brand = if (highContrast) {
+    val targetBrand = if (highContrast) {
         BrandColors(
             appBackground = if (dark) Color.Black else Color.White, card = if (dark) Color.Black else Color.White,
             subtle = if (dark) Color.Black else Color.White, ink = if (dark) Color.White else Color.Black,
@@ -261,9 +267,27 @@ fun BrandTheme(
     } else {
         BrandColors(Color(0xFFF6F8FB), Color.White, Color(0xFFEDF1F7), Color(0xFF0F172A), Color(0xFF475569), Color(0xFF64748B), Color(0xFFDBE2EC), false, false)
     }
+    val anim = tween<Color>(durationMillis = 220)
+    val appBg by animateColorAsState(targetBrand.appBackground, anim, label = "appBg")
+    val cardBg by animateColorAsState(targetBrand.card, anim, label = "cardBg")
+    val subtleBg by animateColorAsState(targetBrand.subtle, anim, label = "subtleBg")
+    val ink by animateColorAsState(targetBrand.ink, anim, label = "ink")
+    val inkMuted by animateColorAsState(targetBrand.inkMuted, anim, label = "inkMuted")
+    val inkSoft by animateColorAsState(targetBrand.inkSoft, anim, label = "inkSoft")
+    val line by animateColorAsState(targetBrand.line, anim, label = "line")
+    val brand = targetBrand.copy(
+        appBackground = appBg,
+        card = cardBg,
+        subtle = subtleBg,
+        ink = ink,
+        inkMuted = inkMuted,
+        inkSoft = inkSoft,
+        line = line,
+    )
+    val scheme = animateThemeScheme(targetScheme, anim)
     val view = LocalView.current
     if (!view.isInEditMode) {
-        DisposableEffect(view, dark) {
+        DisposableEffect(view, dark, targetBrand.appBackground) {
             val activity = findHostActivity(view.context)
             if (activity is ComponentActivity) {
                 val style = if (dark) {
@@ -275,6 +299,9 @@ fun BrandTheme(
             }
             var pending: Runnable? = null
             if (activity != null) {
+                // Keep the native window background aligned with the active theme so no black
+                // flash appears behind sheets or configuration transitions.
+                activity.window.setBackgroundDrawable(ColorDrawable(targetBrand.appBackground.toArgb()))
                 val decorView = activity.window.decorView
                 val applyBars = Runnable {
                     val controller = WindowCompat.getInsetsController(activity.window, decorView)
@@ -295,6 +322,38 @@ fun BrandTheme(
     CompositionLocalProvider(LocalBrandColors provides brand) {
         MaterialTheme(colorScheme = scheme, typography = BrandTypography, shapes = BrandShapes, content = content)
     }
+}
+
+@Composable
+private fun animateThemeScheme(target: ColorScheme, spec: androidx.compose.animation.core.TweenSpec<Color>): ColorScheme {
+    val background by animateColorAsState(target.background, spec, label = "schemeBg")
+    val onBackground by animateColorAsState(target.onBackground, spec, label = "schemeOnBg")
+    val surface by animateColorAsState(target.surface, spec, label = "schemeSurface")
+    val onSurface by animateColorAsState(target.onSurface, spec, label = "schemeOnSurface")
+    val surfaceVariant by animateColorAsState(target.surfaceVariant, spec, label = "schemeSurfaceVar")
+    val onSurfaceVariant by animateColorAsState(target.onSurfaceVariant, spec, label = "schemeOnSurfaceVar")
+    val surfaceContainerLowest by animateColorAsState(target.surfaceContainerLowest, spec, label = "schemeContLowest")
+    val surfaceContainerLow by animateColorAsState(target.surfaceContainerLow, spec, label = "schemeContLow")
+    val surfaceContainer by animateColorAsState(target.surfaceContainer, spec, label = "schemeCont")
+    val surfaceContainerHigh by animateColorAsState(target.surfaceContainerHigh, spec, label = "schemeContHigh")
+    val surfaceContainerHighest by animateColorAsState(target.surfaceContainerHighest, spec, label = "schemeContHighest")
+    val outline by animateColorAsState(target.outline, spec, label = "schemeOutline")
+    val outlineVariant by animateColorAsState(target.outlineVariant, spec, label = "schemeOutlineVar")
+    return target.copy(
+        background = background,
+        onBackground = onBackground,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = surfaceVariant,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceContainerLowest = surfaceContainerLowest,
+        surfaceContainerLow = surfaceContainerLow,
+        surfaceContainer = surfaceContainer,
+        surfaceContainerHigh = surfaceContainerHigh,
+        surfaceContainerHighest = surfaceContainerHighest,
+        outline = outline,
+        outlineVariant = outlineVariant,
+    )
 }
 
 private fun findHostActivity(context: Context): Activity? {
