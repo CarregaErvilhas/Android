@@ -1,5 +1,6 @@
 package com.ocarroeletrico.app
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -155,11 +156,12 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
                 Button(onClick = { onOpenStation(bestSite.siteId) }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.simple_open_station), maxLines = 1)
                 }
+                val aiContextCharge = stringResource(R.string.ai_context_charge)
                 TextButton(onClick = {
                     state.ask(
                         "${bestSite.stationName(bestSite.siteId)}: ${bestSite.minutes() ?: "?"} min, ${formatEur(bestSite.best!!.total!!, lang)}. ${bestSite.assumptions.joinToString(" ")}",
                         PromptMode.Eli5,
-                        "carregar num posto em Portugal",
+                        aiContextCharge,
                     )
                 }) { Text(stringResource(R.string.simple_explain_ai)) }
             }
@@ -168,7 +170,7 @@ fun CarregarScreen(state: CarroState, onLocate: () -> Unit, onRetryQuote: () -> 
         if (ranked.size > 1) {
             SectionHeading(stringResource(R.string.simple_other_options))
             for (site in ranked.drop(1).take(2)) {
-                BrandCard {
+                BrandCard(Modifier.clickable { onOpenStation(site.siteId) }) {
                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(site.stationName(site.siteId), style = MaterialTheme.typography.titleMedium, color = brand.ink)
@@ -248,8 +250,15 @@ fun BoaHoraScreen(state: CarroState, onOpenPrecos: () -> Unit) {
         if (omie.hourlyToday.isEmpty() || average == null) {
             BrandCard {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(stringResource(R.string.simple_hora_sub_unknown), color = brand.ink)
-                    OutlinedButton(onClick = onOpenPrecos) { Text(stringResource(R.string.tab_precos)) }
+                    if (!state.omieTried) {
+                        Text(stringResource(R.string.loading), color = brand.ink)
+                    } else {
+                        Text(stringResource(R.string.simple_hora_sub_unknown), color = brand.ink)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(onClick = { state.retryOmie() }) { Text(stringResource(R.string.retry)) }
+                            OutlinedButton(onClick = onOpenPrecos) { Text(stringResource(R.string.tab_precos)) }
+                        }
+                    }
                 }
             }
             return@Column
@@ -303,8 +312,10 @@ fun BoaHoraScreen(state: CarroState, onOpenPrecos: () -> Unit) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.semaforo_legend), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                 Text(stringResource(R.string.semaforo_fixed_tariff_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                val horaQuestion = stringResource(R.string.ai_q_boa_hora_fixed)
+                val horaContext = stringResource(R.string.ai_context_hora)
                 TextButton(onClick = {
-                    state.ask("Explica-me quando é que a luz está barata para carregar o carro em Portugal e se o meu tarifário fixo muda alguma coisa.", PromptMode.Eli5, "preços da eletricidade em Portugal")
+                    state.ask(horaQuestion, PromptMode.Eli5, horaContext)
                 }) { Text(stringResource(R.string.ai_cartoes)) }
             }
         }
@@ -328,6 +339,9 @@ fun DuvidasScreen(state: CarroState, onOpenGuide: (String) -> Unit) {
         val q1 = stringResource(R.string.duvida1_q)
         val q2 = stringResource(R.string.duvida2_q)
         val q3 = stringResource(R.string.duvida3_q)
+        val ctx1 = stringResource(R.string.ai_context_duvida_casa)
+        val ctx2 = stringResource(R.string.ai_context_duvida_rua)
+        val ctx3 = stringResource(R.string.ai_context_duvida_bateria)
         val readGuide = stringResource(R.string.read_guide)
         DuvidaCard(
             verdict = stringResource(R.string.duvida1_verdict),
@@ -336,7 +350,7 @@ fun DuvidasScreen(state: CarroState, onOpenGuide: (String) -> Unit) {
             guideLabel = readGuide,
             onOpenGuide = { onOpenGuide("carregar-em-casa") },
             aiLabel = stringResource(R.string.ai_carta),
-            onAsk = { state.ask(q1, PromptMode.Eli5, "carregar em casa, condomínio") },
+            onAsk = { state.ask(q1, PromptMode.Eli5, ctx1) },
         )
         DuvidaCard(
             verdict = stringResource(R.string.duvida2_verdict),
@@ -345,7 +359,7 @@ fun DuvidasScreen(state: CarroState, onOpenGuide: (String) -> Unit) {
             guideLabel = readGuide,
             onOpenGuide = { onOpenGuide("carregamento-publico") },
             aiLabel = stringResource(R.string.ai_cartoes),
-            onAsk = { state.ask(q2, PromptMode.Eli5, "carregar na rua em Portugal") },
+            onAsk = { state.ask(q2, PromptMode.Eli5, ctx2) },
         )
         DuvidaCard(
             verdict = stringResource(R.string.duvida3_verdict),
@@ -354,7 +368,7 @@ fun DuvidasScreen(state: CarroState, onOpenGuide: (String) -> Unit) {
             guideLabel = readGuide,
             onOpenGuide = { onOpenGuide("baterias") },
             aiLabel = stringResource(R.string.ai_80),
-            onAsk = { state.ask(q3, PromptMode.Eli5, "bateria do carro elétrico") },
+            onAsk = { state.ask(q3, PromptMode.Eli5, ctx3) },
         )
         Spacer(Modifier.height(24.dp))
     }

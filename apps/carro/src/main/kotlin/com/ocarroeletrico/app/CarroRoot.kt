@@ -262,10 +262,9 @@ private data class DiskState(
     val update: AppUpdate,
 )
 
-/** Identity of a quote request: keyed on the canonical 15 km cell batches so GPS jitter never refetches. */
-private fun quoteKeyOf(pos: Point?, vehicle: Vehicle?, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
-    if (pos == null || vehicle == null || chargers == null) return null
-    val cell = GridCell15km.of(pos)
+/** Identity of a quote request: keyed on the canonical 15 km cell so GPS jitter never refetches. */
+private fun quoteKeyOf(cell: GridCell15km?, vehicle: Vehicle?, chargers: ChargerSet?, wallet: Wallet, lang: String): String? {
+    if (cell == null || vehicle == null || chargers == null) return null
     return listOf(
         cell.x, cell.y, chargers.sites.size, vehicle.id, vehicle.batteryKwh, vehicle.startPct, vehicle.targetPct,
         vehicle.acKw, vehicle.dcKw, vehicle.volts, vehicle.connectors, vehicle.curve, wallet.myTariffIds(), lang,
@@ -389,21 +388,23 @@ fun CarroRoot(graph: AppGraph) {
         }
 
         // Quote for the canonical 15 km cell batch around the person (never the position itself).
-        // The quote is tied to the inputs that produced it: changing car, wallet or language hides
-        // the old quote at once and the screen never shows a price for another request.
-        LaunchedEffect(state.position, state.chargers, state.garage.selectedId, state.garage.all, state.wallet.all, lang, state.quoteRequest) {
-            val pos = state.position
+        // Keyed on the canonical cell and quote inputs (never raw lat/lon) so GPS jitter within
+        // the same 15 km cell never cancels or refetches the quote.
+        val quoteCell = state.position?.let { GridCell15km.of(it) }
+        val quoteVehicle = state.garage.selectedVehicle
+        val quoteKey = quoteKeyOf(quoteCell, quoteVehicle, state.chargers, state.wallet, lang)
+        LaunchedEffect(quoteKey, state.quoteRequest) {
+            val cell = quoteCell
             val chargers = state.chargers
-            val vehicle = state.garage.selectedVehicle
-            val key = quoteKeyOf(pos, vehicle, chargers, state.wallet, lang)
-            if (key != state.quoteKey) {
-                state.quoteKey = key
+            val vehicle = quoteVehicle
+            if (quoteKey != state.quoteKey) {
+                state.quoteKey = quoteKey
                 state.quote = null
                 state.quoteTried = false
                 state.quoteFailed = false
             }
-            if (pos == null || chargers == null || vehicle == null) return@LaunchedEffect
-            val batches = GridCell15km.batchesFor(chargers.sites, pos.lat, pos.lon)
+            if (cell == null || chargers == null || vehicle == null || quoteKey == null) return@LaunchedEffect
+            val batches = GridCell15km.batches(chargers.sites, cell)
             if (batches.isEmpty()) {
                 state.quote = null
                 state.quoteTried = true
@@ -413,7 +414,7 @@ fun CarroRoot(graph: AppGraph) {
             val result = withContext(Dispatchers.IO) {
                 runCatching { graph.quoteCellBatches(batches, vehicle.quoteCar(), state.wallet, lang) }.getOrNull()
             }
-            if (state.quoteKey != key) return@LaunchedEffect
+            if (state.quoteKey != quoteKey) return@LaunchedEffect
             state.quote = result
             state.quoteFailed = result == null
             state.quoteTried = true

@@ -29,7 +29,7 @@ class GarageTest {
         assertEquals(175.0, vehicle.dcKw!!, 0.0)
         assertEquals(listOf("T2", "CCS"), vehicle.connectors)
         assertFalse(vehicle.custom)
-        assertEquals("Carro da Ana", vehicle.displayName)
+        assertEquals("Carro da Ana", vehicle.displayName("Car"))
 
         // Every field can be changed, and a custom vehicle needs no catalogue at all.
         val edited = vehicle.copy(batteryKwh = 55.0, startPct = 10, targetPct = 90)
@@ -37,8 +37,25 @@ class GarageTest {
         assertEquals(90, edited.quoteCar().targetPct)
         val custom = Vehicle(id = "custom-1", nickname = null, batteryKwh = 40.0, acKw = 7.4, connectors = listOf("T2", "T1"))
         assertTrue(custom.custom)
-        assertEquals("Carro", custom.displayName)
+        assertEquals("Car", custom.displayName("Car"))
+        assertEquals("Carro", custom.displayName("Carro"))
         assertEquals(listOf("T2"), custom.quoteCar().connectors)
+    }
+
+    @Test
+    fun addingDuplicateCatalogueVehicleSelectsExistingEntry() {
+        val garage = Garage()
+        val first = garage.add(Garage.fromCatalogue(model, version, nickname = "Carro da Ana")!!)
+        garage.add(Vehicle(id = "custom-1", batteryKwh = 40.0))
+        garage.select("custom-1")
+        assertEquals("custom-1", garage.selectedId)
+
+        // Adding the same catalogue version again selects and returns the existing entry without throwing.
+        val duplicate = garage.add(Garage.fromCatalogue(model, version)!!)
+        assertEquals(2, garage.size)
+        assertEquals(first, duplicate)
+        assertEquals("Carro da Ana", duplicate.nickname)
+        assertEquals(first.id, garage.selectedId)
     }
 
     @Test

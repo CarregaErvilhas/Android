@@ -138,6 +138,20 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         }
                     }
                 }
+                if (chargers != null && position != null && state.quoteFailed) {
+                    item(key = "quote_error") {
+                        BrandCard {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(stringResource(R.string.error_generic), style = MaterialTheme.typography.bodySmall, color = LocalBrandColors.current.ink, modifier = Modifier.weight(1f))
+                                OutlinedButton(onClick = { state.retryQuote() }) { Text(stringResource(R.string.retry)) }
+                            }
+                        }
+                    }
+                }
                 if (chargers == null) {
                     item(key = "offline") {
                         BrandCard {
@@ -367,11 +381,14 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
                 onClick = { AgentIntents.openWeb(context, linksFor(siteId, lang == "en").page) },
                 modifier = Modifier.fillMaxWidth(),
             ) { Text(stringResource(R.string.station_open_oop)) }
+            val stationPriceSummary = listOfNotNull(siteQuote?.best?.label, siteQuote?.best?.total?.let { formatEur(it, lang) }).joinToString(" ")
+            val stationQuestion = stringResource(R.string.ai_q_station, siteId, site?.city ?: "Portugal", stationPriceSummary).trim()
+            val stationContext = stringResource(R.string.ai_context_station)
             TextButton(onClick = {
                 state.ask(
-                    "Posto $siteId em ${site?.city ?: "Portugal"}. ${siteQuote?.best?.label ?: ""} ${siteQuote?.best?.total?.let { formatEur(it, lang) } ?: ""}",
+                    stationQuestion,
                     com.ocarroeletrico.core.common.PromptMode.Completo,
-                    "carregar neste posto em Portugal",
+                    stationContext,
                 )
             }) { Text(stringResource(R.string.ask_ai)) }
         } else {

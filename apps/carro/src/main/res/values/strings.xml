@@ -273,15 +273,25 @@
     <string name="ai_context_charge">charge at a station</string>
     <string name="ai_context_hora">electricity prices in Portugal</string>
     <string name="ai_context_duvidas">charging an electric car in Portugal</string>
+    <string name="ai_context_duvida_casa">charging at home, condominium</string>
+    <string name="ai_context_duvida_rua">charging on the street in Portugal</string>
+    <string name="ai_context_duvida_bateria">electric car battery</string>
     <string name="ai_context_omie">CEME tariffs and OMIE prices</string>
+    <string name="ai_context_wallet">My wallet and CEME tariffs</string>
     <string name="ai_context_station">charging at this station in Portugal</string>
     <string name="ai_q_carregar">How do I choose where to charge my electric car in Portugal?</string>
     <string name="ai_q_boa_hora">When is electricity cheapest to charge an electric car in Portugal?</string>
+    <string name="ai_q_boa_hora_fixed">Explain when electricity is cheap to charge an electric car in Portugal and whether my fixed tariff makes any difference.</string>
     <string name="ai_q_duvidas">What do I need to know to charge an electric car at home and on the street?</string>
     <string name="ai_q_precos">What is the difference between a fixed CEME tariff and one indexed to OMIE?</string>
+    <string name="ai_q_simulador">Compare a fixed CEME tariff with one indexed to OMIE for %1$d kWh per charge in Portugal.</string>
+    <string name="ai_q_wallet">With these cards (%1$s), which is cheapest to charge at home and on the street in Portugal?</string>
+    <string name="ai_q_wallet_empty">Which CEME card or app is worth having to charge an electric car in Portugal?</string>
+    <string name="ai_q_station">Station %1$s in %2$s. %3$s</string>
     <string name="ai_q_guias">What does Portuguese law say about charging an electric car at home?</string>
     <string name="ai_q_comunidade">How can I help the olh\'o\'posto community?</string>
     <string name="ai_q_default">Help me with my electric car in Portugal.</string>
+    <string name="comunidade_mission_selected">Selected</string>
 
     <string name="option_kind_ceme">CEME card</string>
     <string name="option_kind_adhoc">Bank card / TPA</string>
