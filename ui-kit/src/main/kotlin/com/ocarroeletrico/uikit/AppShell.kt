@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +24,6 @@ import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.layout.AnimatedPane
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
 import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
-import androidx.compose.material3.adaptive.navigation.BackNavigationBehavior
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.adaptive.navigationsuite.ExperimentalMaterial3AdaptiveNavigationSuiteApi
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
@@ -36,6 +36,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -64,7 +65,14 @@ fun BrandNavigationSuite(
                     selected = dest.id == currentId,
                     onClick = { onSelect(dest.id) },
                     icon = { Icon(painterResource(dest.icon), contentDescription = null) },
-                    label = { Text(dest.label, maxLines = 1) },
+                    label = {
+                        Text(
+                            dest.label,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
             }
         },
@@ -73,8 +81,10 @@ fun BrandNavigationSuite(
 }
 
 /**
- * `ListDetailPaneScaffold`: list/map on the left and the station sheet, Voltaria article or CEME
- * simulator on the right, side by side on tablets and foldables, one pane at a time on a phone.
+ * Adaptive list/detail container: fills the full screen width with [list] while nothing is open
+ * (so foldables and tablets never waste half the screen on an empty detail pane), and switches to
+ * `ListDetailPaneScaffold` (side-by-side on wide screens, detail pane on phones) once [detailOpen]
+ * is true. Callers with a scrollable list should hoist their `LazyListState` above this composable.
  */
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
@@ -85,22 +95,17 @@ fun BrandListDetail(
     detail: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (!detailOpen) {
+        Box(modifier = modifier) { list() }
+        return
+    }
     val navigator = rememberListDetailPaneScaffoldNavigator<Any>()
-    LaunchedEffect(detailOpen) {
-        if (detailOpen) {
-            if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.Detail) {
-                navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
-            }
-        } else if (
-            navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.List &&
-            navigator.canNavigateBack(BackNavigationBehavior.PopUntilCurrentDestinationChange)
-        ) {
-            // PopUntilCurrentDestinationChange, not the default visibility guard: in a two-pane
-            // layout both panes stay visible, and the detail destination must still become List.
-            navigator.navigateBack(BackNavigationBehavior.PopUntilCurrentDestinationChange)
+    LaunchedEffect(Unit) {
+        if (navigator.currentDestination?.pane != ListDetailPaneScaffoldRole.Detail) {
+            navigator.navigateTo(ListDetailPaneScaffoldRole.Detail)
         }
     }
-    BackHandler(enabled = detailOpen) { onBack() }
+    BackHandler(enabled = true) { onBack() }
     ListDetailPaneScaffold(
         modifier = modifier,
         directive = navigator.scaffoldDirective,

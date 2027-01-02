@@ -48,8 +48,8 @@ jobs:
         run: ./gradlew --no-daemon :core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test
       - name: Build and lint the apps
         run: |
-          ./gradlew --no-daemon :apps:carro:lintRelease :apps:carro:assembleRelease :apps:carro:assembleDebug
-          ./gradlew --no-daemon :apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease :apps:renovaveis:assembleDebug
+          ./gradlew --no-daemon :apps:carro:lintRelease :apps:carro:assembleRelease :apps:carro:assemblePrototipo
+          ./gradlew --no-daemon :apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease :apps:renovaveis:assemblePrototipo
           ./gradlew --no-daemon :apps:cabosolto:lintRelease :apps:cabosolto:assembleRelease
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -60,14 +60,14 @@ jobs:
             apps/cabosolto/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
-      # Installable debug APKs (.debug applicationIdSuffix) signed with Gradle's throwaway debug
-      # key for testing PRs on a phone. Each run uses a new key, so uninstall the prior debug build
-      # first. Cabo Solto stays excluded until its trip service is ported.
+      # Installable prototype APKs (.prototipo applicationIdSuffix, R8-minified, non-debuggable)
+      # signed with Gradle's throwaway debug key for testing PRs on a phone. Each run uses a new
+      # key, so uninstall the prior prototype build first. Cabo Solto stays excluded until ported.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ocarroeletrico-debug-apks
+          name: ocarroeletrico-prototipo-apks
           path: |
-            apps/carro/build/outputs/apk/debug/*.apk
-            apps/renovaveis/build/outputs/apk/debug/*.apk
+            apps/carro/build/outputs/apk/prototipo/*.apk
+            apps/renovaveis/build/outputs/apk/prototipo/*.apk
           if-no-files-found: error
           retention-days: 14

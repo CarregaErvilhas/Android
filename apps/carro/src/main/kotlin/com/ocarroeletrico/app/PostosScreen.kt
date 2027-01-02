@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -64,9 +65,10 @@ import kotlin.math.roundToInt
 @Composable
 fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val lang = state.lang()
-    var query by remember { mutableStateOf("") }
-    var filter by remember { mutableStateOf("all") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var filter by rememberSaveable { mutableStateOf("all") }
     var expandedGroups by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val listState = rememberLazyListState()
     val selectedId = state.selectedStationId
 
     val chargers = state.chargers
@@ -121,6 +123,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
             val listItems = remember(sorted) { groupColocatedStations(sorted) }
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 16.dp, vertical = 8.dp),

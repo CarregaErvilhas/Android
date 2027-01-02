@@ -67,6 +67,7 @@ import com.ocarroeletrico.uikit.ModeOnboarding
 import com.ocarroeletrico.uikit.NavDest
 import com.ocarroeletrico.uikit.ProfileSheetContent
 import com.ocarroeletrico.uikit.VehicleChipItem
+import com.ocarroeletrico.uikit.applyThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -593,7 +594,11 @@ fun CarroRoot(graph: AppGraph) {
                         state.selectedStationId = null
                     },
                     theme = state.theme,
-                    onThemeChange = { value -> state.theme = value; graph.settings.theme = value },
+                    onThemeChange = { value ->
+                        state.theme = value
+                        graph.settings.theme = value
+                        applyThemeMode(context, value)
+                    },
                     highContrast = state.highContrast,
                     onHighContrastChange = { value -> state.highContrast = value; graph.settings.highContrast = value },
                     language = bcp47Of(state.language),

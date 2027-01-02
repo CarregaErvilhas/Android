@@ -8,6 +8,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import com.ocarroeletrico.uikit.applyThemeMode
 import java.util.Locale
 
 class RenovaveisApp : Application() {
@@ -17,6 +18,7 @@ class RenovaveisApp : Application() {
     override fun onCreate() {
         super.onCreate()
         graph = RenovaveisGraph(this)
+        applyThemeMode(this, graph.state.theme)
         graph.cache.sweep()
     }
 }
@@ -36,8 +38,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
         setContent { RenovaveisRoot((application as RenovaveisApp).graph) }
     }
 }

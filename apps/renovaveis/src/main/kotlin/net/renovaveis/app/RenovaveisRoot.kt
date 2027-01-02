@@ -72,6 +72,7 @@ import com.ocarroeletrico.uikit.MascotImage
 import com.ocarroeletrico.uikit.MascotSize
 import com.ocarroeletrico.uikit.NavDest
 import com.ocarroeletrico.uikit.ThemeChoice
+import com.ocarroeletrico.uikit.applyThemeMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -126,6 +127,7 @@ class RenovaveisState(val graph: RenovaveisGraph, private val context: Context) 
     fun updateTheme(value: ThemeChoice) {
         theme = value
         graph.prefs.edit().putString("theme", value.name).apply()
+        applyThemeMode(context, value)
     }
 
     fun updateHighContrast(value: Boolean) {
