@@ -35,7 +35,7 @@ android {
     buildFeatures { compose = true; buildConfig = true }
     packaging {
         jniLibs.useLegacyPackaging = true
-        jniLibs.excludes += listOf("lib/x86/libtensorflowlite_jni.so", "lib/x86_64/libtensorflowlite_jni.so")
+        jniLibs.excludes += listOf("lib/x86/**", "lib/x86_64/**")
     }
 }
 
