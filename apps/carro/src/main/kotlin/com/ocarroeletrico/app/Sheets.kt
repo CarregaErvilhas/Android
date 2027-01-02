@@ -350,7 +350,7 @@ fun AboutScreen(lang: String, version: String, onBack: () -> Unit, onOpenUrl: (S
     ) {
         TextButton(onClick = onBack) { Text("← " + stringResource(R.string.back)) }
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MascotImage(Mascot.Carro, MascotSize.Large, decorative = true)
+            MascotImage(Mascot.Lince, MascotSize.Large, decorative = true)
             Spacer(Modifier.width(10.dp))
             Column {
                 Text(stringResource(R.string.sobre_title), style = MaterialTheme.typography.headlineSmall, color = brand.ink)

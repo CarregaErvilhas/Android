@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="window">#0D1321</color>
-    <color name="accent">#FF947A</color>
+    <color name="window">#150C26</color>
+    <color name="accent">#F59E0B</color>
     <bool name="light">false</bool>
 </resources>

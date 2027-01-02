@@ -56,6 +56,7 @@ import com.ocarroeletrico.core.voltaria.VoltariaBundle
 import com.ocarroeletrico.uikit.AgentIntents
 import com.ocarroeletrico.uikit.AgentLauncherSheet
 import com.ocarroeletrico.uikit.AppMode
+import com.ocarroeletrico.uikit.AppThemePalette
 import com.ocarroeletrico.uikit.AppUpdate
 import com.ocarroeletrico.uikit.BrandNavigationSuite
 import com.ocarroeletrico.uikit.BrandTheme
@@ -284,7 +285,7 @@ fun CarroRoot(graph: AppGraph) {
     }
     val lang = state.lang()
 
-    BrandTheme(theme = state.theme, highContrast = state.highContrast) {
+    BrandTheme(theme = state.theme, highContrast = state.highContrast, palette = AppThemePalette.Carro) {
         if (state.mode == null) {
             ModeOnboarding(onChosen = { chosen ->
                 state.mode = chosen
@@ -527,7 +528,7 @@ fun CarroRoot(graph: AppGraph) {
                     BrandTopBar(
                         title = stringResource(R.string.app_name),
                         subtitle = stringResource(R.string.app_subtitle),
-                        mascot = Mascot.Carro,
+                        mascot = Mascot.Lince,
                         askAiLabel = stringResource(R.string.ask_ai),
                         onAskAi = { state.ask(defaultAiQuestion, state.aiMode, null) },
                         vehicles = vehicleChips,

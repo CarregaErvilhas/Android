@@ -78,6 +78,12 @@ enum class Mascot(val res: Int, val altPt: String, val altEn: String, val accent
         "A caixa de arquivo roxa do AmpereArchive, de óculos e com um cronómetro",
         "AmpereArchive's purple archive box, with glasses and a stopwatch",
         BrandPalette.ampere,
+    ),
+    Lince(
+        R.drawable.mascot_lince,
+        "O Lince, a mascote da app O Carro Elétrico, um lince ibérico elétrico dourado com um raio na testa, coleira com ficha e cauda-raio nas cores do grupo",
+        "Lince, the O Carro Elétrico app mascot, a golden electric Iberian lynx with a lightning bolt on its forehead, a plug collar and a rainbow lightning tail",
+        BrandPalette.lince,
     );
 
     fun alt(pt: Boolean): String = if (pt) altPt else altEn

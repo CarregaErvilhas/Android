@@ -3,6 +3,7 @@ package com.ocarroeletrico.uikit
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,10 +12,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -60,7 +63,7 @@ fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            MascotImage(Mascot.Carro, MascotSize.Large, decorative = true)
+            MascotImage(Mascot.Lince, MascotSize.Large, decorative = true)
             Spacer(Modifier.width(8.dp))
             Column {
                 Text(stringResource(R.string.uikit_onboarding_title), style = MaterialTheme.typography.headlineSmall, color = brand.ink)
@@ -83,6 +86,26 @@ fun ModeOnboarding(onChosen: (AppMode) -> Unit, modifier: Modifier = Modifier) {
             description = stringResource(R.string.uikit_onboarding_complete_desc),
             onSelect = { chosen = AppMode.Complete },
         )
+        if (!brand.highContrast) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (accent in listOf(
+                    BrandPalette.carro,
+                    BrandPalette.ohmigo,
+                    BrandPalette.voltaria,
+                    BrandPalette.nap,
+                    BrandPalette.oop,
+                    BrandPalette.ceme,
+                    BrandPalette.cabosolto,
+                    BrandPalette.ampere,
+                )) {
+                    Box(Modifier.size(10.dp).background(accent.colour, CircleShape))
+                }
+            }
+        }
         Button(
             onClick = { onChosen(chosen) },
             modifier = Modifier

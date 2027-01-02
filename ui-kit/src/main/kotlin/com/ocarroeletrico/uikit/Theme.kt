@@ -34,6 +34,9 @@ import androidx.core.view.WindowCompat
 /** System, light or dark, as the three-state switch in the profile sheet. */
 enum class ThemeChoice { System, Light, Dark }
 
+/** Per-app visual palette so each app can carry its own colour identity while sharing [BrandTheme]. */
+enum class AppThemePalette { Default, Carro }
+
 /** One site's accent: the mascot colour and a darker (light theme) or lighter (dark theme) ink for text. */
 data class SiteAccent(val colour: Color, val inkLight: Color, val inkDark: Color)
 
@@ -43,6 +46,7 @@ data class SiteAccent(val colour: Color, val inkLight: Color, val inkDark: Color
  */
 object BrandPalette {
     val carro = SiteAccent(Color(0xFFFF6B4A), Color(0xFF9A3412), Color(0xFFFF947A))
+    val lince = SiteAccent(Color(0xFF6D28D9), Color(0xFF5B21B6), Color(0xFFC4B5FD))
     val renovaveis = SiteAccent(Color(0xFF4D7C0F), Color(0xFF3F6212), Color(0xFFA3E635))
     val ohmigo = SiteAccent(Color(0xFF22C55E), Color(0xFF166534), Color(0xFF4ADE80))
     val voltaria = SiteAccent(Color(0xFF2F5BD0), Color(0xFF2448A8), Color(0xFF8EAAFF))
@@ -109,6 +113,43 @@ private val DarkScheme = darkColorScheme(
     surfaceContainerLowest = Color(0xFF090E1A), surfaceContainerLow = Color(0xFF111827), surfaceContainer = Color(0xFF162033),
     surfaceContainerHigh = Color(0xFF1E293B), surfaceContainerHighest = Color(0xFF283548),
     outline = Color(0xFF94A3B8), outlineVariant = Color(0xFF283548),
+    error = Color(0xFFFFB4AB), onError = Color(0xFF690005), errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
+)
+
+// Mega App (O Carro Elétrico · Lince): Ameixa & Mel palette.
+private val CarroLightScheme = lightColorScheme(
+    primary = Color(0xFF6D28D9), onPrimary = Color.White,
+    primaryContainer = Color(0xFFEDE9FE), onPrimaryContainer = Color(0xFF2E1065),
+    secondary = Color(0xFFB45309), onSecondary = Color.White,
+    secondaryContainer = Color(0xFFFEF3C7), onSecondaryContainer = Color(0xFF451A03),
+    tertiary = Color(0xFFF59E0B), onTertiary = Color(0xFF211338),
+    tertiaryContainer = Color(0xFFFEF3C7), onTertiaryContainer = Color(0xFF451A03),
+    background = Color(0xFFFAF6FF), onBackground = Color(0xFF211338),
+    surface = Color(0xFFFFFFFF), onSurface = Color(0xFF211338),
+    surfaceVariant = Color(0xFFF0E8FC), onSurfaceVariant = Color(0xFF5B487A),
+    surfaceTint = Color(0xFF6D28D9),
+    surfaceBright = Color.White, surfaceDim = Color(0xFFE6DCF6),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFDFBFF), surfaceContainer = Color(0xFFF5EEFF),
+    surfaceContainerHigh = Color(0xFFEEE5FA), surfaceContainerHighest = Color(0xFFE5D9F8),
+    outline = Color(0xFF7B679E), outlineVariant = Color(0xFFE4D7F5),
+    error = Color(0xFFB91C1C), onError = Color.White, errorContainer = Color(0xFFFEE2E2), onErrorContainer = Color(0xFF450A0A),
+)
+
+private val CarroDarkScheme = darkColorScheme(
+    primary = Color(0xFFF59E0B), onPrimary = Color(0xFF1E1033),
+    primaryContainer = Color(0xFF4C1D95), onPrimaryContainer = Color(0xFFEDE9FE),
+    secondary = Color(0xFFC4B5FD), onSecondary = Color(0xFF211338),
+    secondaryContainer = Color(0xFF2E1B52), onSecondaryContainer = Color(0xFFEDE9FE),
+    tertiary = Color(0xFFFBBF24), onTertiary = Color(0xFF211338),
+    tertiaryContainer = Color(0xFF5B21B6), onTertiaryContainer = Color(0xFFFEF3C7),
+    background = Color(0xFF150C26), onBackground = Color(0xFFF5F0FF),
+    surface = Color(0xFF1F1336), onSurface = Color(0xFFF5F0FF),
+    surfaceVariant = Color(0xFF2A1B47), onSurfaceVariant = Color(0xFFCFC2E8),
+    surfaceTint = Color(0xFFC4B5FD),
+    surfaceBright = Color(0xFF342256), surfaceDim = Color(0xFF150C26),
+    surfaceContainerLowest = Color(0xFF0E071B), surfaceContainerLow = Color(0xFF1A0F2E), surfaceContainer = Color(0xFF1F1336),
+    surfaceContainerHigh = Color(0xFF2A1B47), surfaceContainerHighest = Color(0xFF362459),
+    outline = Color(0xFFA794C8), outlineVariant = Color(0xFF3A285E),
     error = Color(0xFFFFB4AB), onError = Color(0xFF690005), errorContainer = Color(0xFF93000A), onErrorContainer = Color(0xFFFFDAD6),
 )
 
@@ -183,11 +224,12 @@ fun applyThemeMode(context: Context, choice: ThemeChoice) {
     }
 }
 
-/** The group's theme: system/light/dark, high contrast option, Nunito, slate neutrals. */
+/** The group's theme: system/light/dark, high contrast option, Nunito, and per-app [palette]. */
 @Composable
 fun BrandTheme(
     theme: ThemeChoice = ThemeChoice.System,
     highContrast: Boolean = false,
+    palette: AppThemePalette = AppThemePalette.Default,
     content: @Composable () -> Unit,
 ) {
     val dark = when (theme) {
@@ -198,6 +240,8 @@ fun BrandTheme(
     val scheme = when {
         highContrast && dark -> DarkHighContrast
         highContrast -> LightHighContrast
+        palette == AppThemePalette.Carro && dark -> CarroDarkScheme
+        palette == AppThemePalette.Carro -> CarroLightScheme
         dark -> DarkScheme
         else -> LightScheme
     }
@@ -208,6 +252,10 @@ fun BrandTheme(
             inkMuted = if (dark) Color.White else Color.Black, inkSoft = if (dark) Color.White else Color.Black,
             line = if (dark) Color.White else Color.Black, highContrast = true, dark = dark,
         )
+    } else if (palette == AppThemePalette.Carro && dark) {
+        BrandColors(Color(0xFF150C26), Color(0xFF1F1336), Color(0xFF2A1B47), Color(0xFFF5F0FF), Color(0xFFCFC2E8), Color(0xFFA794C8), Color(0xFF3A285E), false, true)
+    } else if (palette == AppThemePalette.Carro) {
+        BrandColors(Color(0xFFFAF6FF), Color.White, Color(0xFFF0E8FC), Color(0xFF211338), Color(0xFF5B487A), Color(0xFF6D598E), Color(0xFFE4D7F5), false, false)
     } else if (dark) {
         BrandColors(Color(0xFF0D1321), Color(0xFF162033), Color(0xFF1E293B), Color(0xFFF1F5F9), Color(0xFFCBD5E1), Color(0xFF94A3B8), Color(0xFF283548), false, true)
     } else {
