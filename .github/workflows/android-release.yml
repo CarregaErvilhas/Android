@@ -1,0 +1,293 @@
+# Publishes signed Android releases independently for O Carro Elétrico (carro-vX.Y.Z,
+# ocarroeletrico.apk) and Renováveis (renovaveis-vX.Y.Z, renovaveis.apk).
+#
+# Cabo Solto (apps/cabosolto) is intentionally excluded until its trip service is ported
+# and its appVersion rises above the existing 0.9.0 release in CaboSolto.
+#
+# Each signing key lives only in its own main-only environment (android-release-carro,
+# android-release-renovaveis), and only that app's isolated publish job can read it:
+# no checkout, Gradle, plugin or third-party library runs there.
+name: Android release
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/carro/build.gradle.kts"
+      - "apps/renovaveis/build.gradle.kts"
+  # Manual trigger for the first release, retries after a failure, or publishing one app.
+  workflow_dispatch:
+    inputs:
+      app:
+        description: "App to check and publish if its appVersion is newer than the latest release"
+        required: true
+        type: choice
+        default: both
+        options:
+          - both
+          - carro
+          - renovaveis
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+  queue: max
+jobs:
+  version:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      carro_version: ${{ steps.check.outputs.carro_version }}
+      carro_publish: ${{ steps.check.outputs.carro_publish }}
+      renovaveis_version: ${{ steps.check.outputs.renovaveis_version }}
+      renovaveis_publish: ${{ steps.check.outputs.renovaveis_publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_APP: ${{ inputs.app }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' > "$RUNNER_TEMP/releases"
+
+          # On push, check every app so a queued run replaced by another push in the concurrency
+          # group never silently drops a pending release: release-version.sh skips already-out tags.
+          candidates=()
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            case "$INPUT_APP" in
+              carro) candidates=(carro) ;;
+              renovaveis) candidates=(renovaveis) ;;
+              both|"") candidates=(carro renovaveis) ;;
+              *) echo "::error::Unexpected app input '$INPUT_APP'" >&2; exit 1 ;;
+            esac
+          else
+            candidates=(carro renovaveis)
+          fi
+
+          for app in carro renovaveis; do
+            selected=false
+            for c in ${candidates[@]+"${candidates[@]}"}; do
+              if [ "$c" = "$app" ]; then
+                selected=true
+                break
+              fi
+            done
+            if [ "$selected" = "true" ]; then
+              out=$(scripts/release-version.sh "$app" < "$RUNNER_TEMP/releases")
+              version=$(sed -n 's/^version=//p' <<< "$out")
+              publish=$(sed -n 's/^publish=//p' <<< "$out")
+              echo "${app}_version=$version" | tee -a "$GITHUB_OUTPUT"
+              echo "${app}_publish=$publish" | tee -a "$GITHUB_OUTPUT"
+            else
+              echo "${app}_version=" | tee -a "$GITHUB_OUTPUT"
+              echo "${app}_publish=false" | tee -a "$GITHUB_OUTPUT"
+            fi
+          done
+
+  build:
+    needs: version
+    if: needs.version.outputs.carro_publish == 'true' || needs.version.outputs.renovaveis_publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Structure, bundle and vector checks
+        run: |
+          python3 scripts/check-structure.py
+          python3 scripts/build-voltaria-bundle.py --check --voltaria voltaria
+          python3 scripts/svg-to-vector.py --check
+      - name: Check the Gradle wrapper is Gradle's own
+        run: scripts/check-wrapper.sh
+      - name: Core unit tests
+        run: ./gradlew --no-daemon :core:common:test :core:voltaria:test :core:network:test :core:pricing:test :core:oop:test
+      - name: Lint and build O Carro Elétrico
+        if: needs.version.outputs.carro_publish == 'true'
+        run: ./gradlew --no-daemon :apps:carro:lintRelease :apps:carro:assembleRelease
+      - name: Upload unsigned O Carro Elétrico APK
+        if: needs.version.outputs.carro_publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-carro
+          path: apps/carro/build/outputs/apk/release/carro-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+      - name: Lint and build Renováveis
+        if: needs.version.outputs.renovaveis_publish == 'true'
+        run: ./gradlew --no-daemon :apps:renovaveis:lintRelease :apps:renovaveis:assembleRelease
+      - name: Upload unsigned Renováveis APK
+        if: needs.version.outputs.renovaveis_publish == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-renovaveis
+          path: apps/renovaveis/build/outputs/apk/release/renovaveis-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  publish-carro:
+    needs: [version, build]
+    if: needs.version.outputs.carro_publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-release-carro
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-carro
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$CERT_SHA256" ]; then
+            echo "::error::There is no signing key yet: run scripts/new-key.sh carro"
+            exit 1
+          fi
+          # The newest stable build-tools on the runner: the image drops old versions over time.
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '*.*.*' ! -name '*-*' | sort -V | tail -n 1)
+          if [ -z "$tools" ]; then
+            echo "::error::No stable Android build-tools found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/key.p12"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE" | base64 -d > "$key")
+          "$tools/zipalign" -c -P 16 4 carro-release-unsigned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASSWORD \
+            --out ocarroeletrico.apk carro-release-unsigned.apk
+          # Another key would leave everyone who has the app without updates.
+          signer=$("$tools/apksigner" verify --print-certs ocarroeletrico.apk | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+          if [ "$signer" != "$CERT_SHA256" ]; then
+            echo "::error::Signed with $signer, not with the app's key $CERT_SHA256"
+            exit 1
+          fi
+          sha256sum ocarroeletrico.apk > ocarroeletrico.apk.sha256
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ocarroeletrico.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          VERSION: ${{ needs.version.outputs.carro_version }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Descarrega \`ocarroeletrico.apk\` no telemóvel e abre-o. Precisa do Android 10 ou mais recente. As versões novas instalam-se por cima.
+
+          Download \`ocarroeletrico.apk\` on your phone and open it. It needs Android 10 or newer. New versions install over the old one.
+
+          Certificate SHA-256: \`$CERT_SHA256\`
+          EOF
+          # Re-check existing releases at publish time so a delayed approval or re-run of an older
+          # commit can never publish an older version or point GitHub's "latest" release backwards.
+          newest=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' \
+            | sed -nE 's/^carro-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?))$/\1/p' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          if [ -n "$newest" ] && { [ "$VERSION" = "$newest" ] || [ "$(printf '%s\n' "$VERSION" "$newest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$newest" ]; }; then
+            echo "::error::carro-v$VERSION is not newer than existing release carro-v$newest; refusing to publish"
+            exit 1
+          fi
+          # A tag left by somebody on another commit would be used as it is.
+          tagged=$(gh api "repos/$GH_REPO/git/matching-refs/tags/carro-v$VERSION" --jq ".[] | select(.ref == \"refs/tags/carro-v$VERSION\") | .ref")
+          if [ -n "$tagged" ] && [ "$(gh api "repos/$GH_REPO/commits/carro-v$VERSION" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::carro-v$VERSION already exists, on another commit"
+            exit 1
+          fi
+          gh release create "carro-v$VERSION" ocarroeletrico.apk ocarroeletrico.apk.sha256 --target "$GITHUB_SHA" \
+            --latest --title "O Carro Elétrico para Android $VERSION" --notes-file notes.md
+
+  publish-renovaveis:
+    needs: [version, build]
+    if: needs.version.outputs.renovaveis_publish == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-release-renovaveis
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned-renovaveis
+      - name: Sign
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KEYSTORE" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$CERT_SHA256" ]; then
+            echo "::error::There is no signing key yet: run scripts/new-key.sh renovaveis"
+            exit 1
+          fi
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -name '*.*.*' ! -name '*-*' | sort -V | tail -n 1)
+          if [ -z "$tools" ]; then
+            echo "::error::No stable Android build-tools found under $ANDROID_HOME/build-tools"
+            exit 1
+          fi
+          key="$RUNNER_TEMP/key.p12"
+          trap 'rm -f "$key"' EXIT
+          (umask 077; printf '%s' "$KEYSTORE" | base64 -d > "$key")
+          "$tools/zipalign" -c -P 16 4 renovaveis-release-unsigned.apk
+          "$tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-pass env:KEYSTORE_PASSWORD \
+            --out renovaveis.apk renovaveis-release-unsigned.apk
+          signer=$("$tools/apksigner" verify --print-certs renovaveis.apk | sed -n 's/.*certificate SHA-256 digest: //p' | sort -u)
+          if [ "$signer" != "$CERT_SHA256" ]; then
+            echo "::error::Signed with $signer, not with the app's key $CERT_SHA256"
+            exit 1
+          fi
+          sha256sum renovaveis.apk > renovaveis.apk.sha256
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: renovaveis.apk
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CERT_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+          VERSION: ${{ needs.version.outputs.renovaveis_version }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<EOF
+          Descarrega \`renovaveis.apk\` no telemóvel e abre-o. Precisa do Android 10 ou mais recente. As versões novas instalam-se por cima.
+
+          Download \`renovaveis.apk\` on your phone and open it. It needs Android 10 or newer. New versions install over the old one.
+
+          Certificate SHA-256: \`$CERT_SHA256\`
+          EOF
+          newest=$(gh release list --limit 1000 --exclude-drafts --json tagName --jq '.[].tagName' \
+            | sed -nE 's/^renovaveis-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]?)\.(0|[1-9][0-9]?))$/\1/p' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          if [ -n "$newest" ] && { [ "$VERSION" = "$newest" ] || [ "$(printf '%s\n' "$VERSION" "$newest" | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)" = "$newest" ]; }; then
+            echo "::error::renovaveis-v$VERSION is not newer than existing release renovaveis-v$newest; refusing to publish"
+            exit 1
+          fi
+          tagged=$(gh api "repos/$GH_REPO/git/matching-refs/tags/renovaveis-v$VERSION" --jq ".[] | select(.ref == \"refs/tags/renovaveis-v$VERSION\") | .ref")
+          if [ -n "$tagged" ] && [ "$(gh api "repos/$GH_REPO/commits/renovaveis-v$VERSION" --jq .sha)" != "$GITHUB_SHA" ]; then
+            echo "::error::renovaveis-v$VERSION already exists, on another commit"
+            exit 1
+          fi
+          # Keep GitHub's repository-level "latest" release pointed at carro-v* for direct APK redirects.
+          gh release create "renovaveis-v$VERSION" renovaveis.apk renovaveis.apk.sha256 --target "$GITHUB_SHA" \
+            --latest=false --title "Renováveis para Android $VERSION" --notes-file notes.md
