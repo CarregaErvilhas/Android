@@ -111,4 +111,22 @@ class BundleTest {
         val announced = bundle.incentives.firstOrNull { it.status == "anunciado" }
         if (announced != null) assertEquals("anunciado", announced.state("2026-01-01"))
     }
+
+    @Test
+    fun storeLoadsBothGzippedAndAaptDecompressedJsonSeeds() {
+        val gzBytes = asset("carro").readBytes()
+        val jsonBytes = java.util.zip.GZIPInputStream(gzBytes.inputStream()).use { it.readBytes() }
+        val tmpDir1 = kotlin.io.path.createTempDirectory("voltaria-gz").toFile()
+        val tmpDir2 = kotlin.io.path.createTempDirectory("voltaria-json").toFile()
+        try {
+            val fromGz = VoltariaStore(tmpDir1, gzBytes, expectedApp = "carro").load()
+            val fromPlainJson = VoltariaStore(tmpDir2, jsonBytes, expectedApp = "carro").load()
+            assertEquals(fromGz.skills.size, fromPlainJson.skills.size)
+            assertTrue(fromPlainJson.skills.isNotEmpty())
+            assertTrue((fromPlainJson.vehicles?.models?.size ?: 0) > 0)
+        } finally {
+            tmpDir1.deleteRecursively()
+            tmpDir2.deleteRecursively()
+        }
+    }
 }

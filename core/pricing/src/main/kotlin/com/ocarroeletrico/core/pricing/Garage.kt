@@ -39,6 +39,18 @@ data class QuoteCar(
         require(dcKw == null || dcKw in 1.0..500.0) { "dcKw must be 1..500" }
         require(dc10to80Minutes == null || dc10to80Minutes > 0.0 && dc10to80Minutes <= 300.0) { "dc10to80Minutes out of range" }
     }
+
+    companion object {
+        /** Reference EV used for quoting before the driver adds a car to the garage. */
+        val DEFAULT = QuoteCar(
+            batteryKwh = 60.0,
+            volts = 400,
+            startPct = 20,
+            targetPct = 80,
+            acKw = 11.0,
+            dcKw = 100.0,
+        )
+    }
 }
 
 /** Where a vehicle came from in the Voltaria catalogue; null for a 100% custom vehicle. */

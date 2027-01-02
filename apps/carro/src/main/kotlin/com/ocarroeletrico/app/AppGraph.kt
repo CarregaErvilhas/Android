@@ -127,7 +127,11 @@ class AppGraph(val app: Application) {
     val liveStatus = LiveStatusStore()
     val streetMap: StreetMapStore by lazy { StreetMapStore(app) }
 
-    private val seed: ByteArray by lazy { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
+    // Android's aapt2 strips `.gz` and decompresses `assets/*.gz` into `*.json` inside the APK.
+    private val seed: ByteArray by lazy {
+        runCatching { app.assets.open("voltaria-bundle-v1.json").use { it.readBytes() } }
+            .getOrElse { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
+    }
     val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed, expectedApp = APP_ID) }
     val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient, APP_ID) }
     val directUpdater: DirectUpdater by lazy {
@@ -180,22 +184,6 @@ class AppGraph(val app: Application) {
         return runCatching {
             ohmigo.quote(QuoteRequest(siteIds = siteIds, car = car, tariffIds = wallet.myTariffIds(), lang = lang))
         }.getOrNull()
-    }
-
-    /**
-     * Quotes every canonical 25-site chunk of a 15 km grid cell so dense Lisbon/Porto cells never
-     * omit the nearest station, while still sending only canonical cell batches sorted by id.
-     */
-    fun quoteCellBatches(batches: List<List<String>>, car: QuoteCar, wallet: Wallet, lang: String): QuoteResponse? {
-        if (batches.isEmpty()) return null
-        var first: QuoteResponse? = null
-        val allSites = mutableListOf<com.ocarroeletrico.core.pricing.SiteQuote>()
-        for (chunk in batches.take(8)) {
-            val reply = quoteFor(chunk, car, wallet, lang) ?: continue
-            if (first == null) first = reply
-            allSites += reply.sites
-        }
-        return first?.copy(sites = allSites)
     }
 
     fun missions(): List<Place>? = runCatching { oop.missions() }.getOrNull()
@@ -290,19 +278,27 @@ class AppGraph(val app: Application) {
             }
             val todayValue = cards?.obj("today")?.num("value") ?: todayList.map { it.price }.takeIf { it.isNotEmpty() }?.average()
             val tomorrow = cards?.obj("tomorrow")?.num("value")
+            // Prefer the next-month OMIP monthly future ("FPB M ...") for M+1, falling back to daily futures.
+            val monthlyFutures = futures?.arr("rows")?.mapNotNull { e ->
+                val o = e as? JsonObject ?: return@mapNotNull null
+                val contract = (o["contrato"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
+                if (!contract.startsWith("FPB M ")) return@mapNotNull null
+                o.num("valor")
+            }.orEmpty()
             val dailyFutures = futures?.arr("daily")?.mapNotNull { e ->
                 val o = e as? JsonObject ?: return@mapNotNull null
                 val date = (o["date"] as? JsonPrimitive)?.contentOrNull ?: return@mapNotNull null
                 val value = o.num("value") ?: return@mapNotNull null
                 date to value
             }.orEmpty()
+            val nextMonthFuture = monthlyFutures.getOrNull(1) ?: monthlyFutures.firstOrNull() ?: dailyFutures.firstOrNull()?.second
             return OmieSnapshot(
                 current = stats.obj("current")?.num("price"),
                 today = todayValue,
                 tomorrow = tomorrow,
                 last30 = cards?.obj("last30")?.num("value"),
                 // Only a real OMIP future: tomorrow's spot price is a different product.
-                futures = dailyFutures.firstOrNull()?.second,
+                futures = nextMonthFuture,
                 hourlyToday = todayList,
                 hourlyTomorrow = emptyList(),
             )

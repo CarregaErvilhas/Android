@@ -28,6 +28,7 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -64,6 +65,7 @@ import com.ocarroeletrico.uikit.MascotImage
 import com.ocarroeletrico.uikit.MascotSize
 import com.ocarroeletrico.uikit.StatusPill
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
@@ -90,9 +92,11 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
     val selectedId = state.selectedStationId
 
     val chargers = state.chargers
-    val quoteById = remember(state.quote) { state.quote?.sites?.associateBy { it.siteId }.orEmpty() }
+    val quoteById = state.quotesById
     val position = state.position
     val cell = remember(position) { position?.let { GridCell15km.of(it) } }
+    val activeQuoteCell = state.browseCell ?: cell
+    val activeQuoteFailed = activeQuoteCell != null && activeQuoteCell in state.quoteFailedCells
     val missionIds = remember(state.missions) { state.missions.orEmpty().map { it.id }.toSet() }
     val tokens = remember(query) { VoltariaSearch.tokens(query) }
     val searchIndex by produceState(initialValue = emptyMap<String, String>(), key1 = chargers) {
@@ -148,6 +152,21 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
         }
     }
 
+    // When searching in list mode without GPS, automatically quote the canonical 15 km cell of the
+    // top match so prices and live status appear right in the search results.
+    val topSearchLead = remember(tokens, stationModel.items) {
+        if (tokens.isEmpty()) null else when (val first = stationModel.items.firstOrNull()) {
+            is StationListItem.Single -> first.site
+            is StationListItem.Group -> first.lead
+            null -> null
+        }
+    }
+    LaunchedEffect(topSearchLead?.id) {
+        val lead = topSearchLead ?: return@LaunchedEffect
+        delay(450)
+        state.browseCell = GridCell15km.of(lead.at)
+    }
+
     BrandListDetail(
         detailOpen = selectedId != null,
         onBack = { state.selectedStationId = null },
@@ -187,7 +206,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                         PostosStatusBanners(
                             state = state,
                             hasChargers = chargers != null,
-                            hasPosition = position != null,
+                            quoteFailed = activeQuoteFailed,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                         PostosMapPane(
@@ -244,7 +263,7 @@ fun PostosScreen(state: CarroState, onLocate: () -> Unit) {
                             modifier = Modifier.padding(top = 6.dp),
                         )
                     }
-                    if (chargers != null && position != null && state.quoteFailed) {
+                    if (chargers != null && activeQuoteFailed) {
                         item(key = "quote_error") {
                             QuoteErrorCard(onRetry = { state.retryQuote() })
                         }
@@ -412,10 +431,10 @@ private fun PostosControls(
 private fun PostosStatusBanners(
     state: CarroState,
     hasChargers: Boolean,
-    hasPosition: Boolean,
+    quoteFailed: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val showQuoteError = hasChargers && hasPosition && state.quoteFailed
+    val showQuoteError = hasChargers && quoteFailed
     val showChargersOffline = !hasChargers
     if (!showQuoteError && !showChargersOffline) return
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -635,7 +654,10 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
     val brand = LocalBrandColors.current
     val context = LocalContext.current
     val site = state.chargers?.site(siteId)
-    val siteQuote = state.quote?.site(siteId)
+    val siteCell = remember(site) { site?.let { GridCell15km.of(it.at) } }
+    val siteQuote = state.quotesById[siteId]
+    val siteQuoteLoading = state.quoteLoadingSiteId == siteId || (siteCell != null && siteCell in state.quoteLoadingCells)
+    val siteQuoteFailed = siteId in state.quoteFailedSiteIds || (siteCell != null && siteCell in state.quoteFailedCells)
     val position = state.position
 
     Column(
@@ -672,7 +694,9 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
         }
 
         if (state.stationTab == "precos") {
-            if (siteQuote == null && state.quoteFailed) {
+            if (siteQuote == null && siteQuoteLoading) {
+                BrandCard { Column(Modifier.padding(14.dp)) { Text(stringResource(R.string.loading), color = brand.ink) } }
+            } else if (siteQuote == null && siteQuoteFailed) {
                 BrandCard {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.error_generic), color = brand.ink)
@@ -724,6 +748,9 @@ private fun StationDetailPane(state: CarroState, siteId: String) {
                             )
                         }
                         siteQuote.best!!.label?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = brand.ink) }
+                        if (state.garage.selectedVehicle == null) {
+                            Text(stringResource(R.string.station_ref_car_note), style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
+                        }
                         for (line in siteQuote.assumptions) Text(line, style = MaterialTheme.typography.bodySmall, color = brand.inkMuted)
                     }
                 }

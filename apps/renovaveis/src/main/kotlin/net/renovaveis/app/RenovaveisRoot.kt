@@ -86,7 +86,11 @@ class RenovaveisGraph(val app: Application) {
     val etagClient = EtagClient(transport)
     /** The app identity in its Voltaria bundle; a bundle for another app is refused. */
     val appId: String = "renovaveis"
-    private val seed: ByteArray by lazy { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
+    // Android's aapt2 strips `.gz` and decompresses `assets/*.gz` into `*.json` inside the APK.
+    private val seed: ByteArray by lazy {
+        runCatching { app.assets.open("voltaria-bundle-v1.json").use { it.readBytes() } }
+            .getOrElse { app.assets.open("voltaria-bundle-v1.json.gz").use { it.readBytes() } }
+    }
     val store: VoltariaStore by lazy { VoltariaStore(File(app.filesDir, "voltaria"), seed, expectedApp = appId) }
     val updater: VoltariaUpdater by lazy { VoltariaUpdater(store, etagClient, appId) }
     val state: RenovaveisState by lazy { RenovaveisState(this, app) }
