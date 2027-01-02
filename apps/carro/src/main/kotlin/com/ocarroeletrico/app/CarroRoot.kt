@@ -367,8 +367,8 @@ fun CarroRoot(graph: AppGraph) {
         val confirm = state.update.confirm
         LaunchedEffect(confirm) {
             if (confirm != null) {
-                runCatching { context.startActivity(confirm) }
-                graph.directUpdater.asked()
+                val started = runCatching { context.startActivity(confirm) }.isSuccess
+                if (started) graph.directUpdater.asked() else graph.directUpdater.confirmFailed()
                 state.update = graph.directUpdater.state
             }
         }

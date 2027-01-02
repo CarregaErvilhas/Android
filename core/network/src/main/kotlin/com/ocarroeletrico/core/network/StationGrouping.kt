@@ -3,6 +3,7 @@ package com.ocarroeletrico.core.network
 import com.ocarroeletrico.core.common.metresBetween
 import java.text.Normalizer
 import java.util.Locale
+import kotlin.math.floor
 import kotlin.math.roundToInt
 
 /**
@@ -100,10 +101,43 @@ fun groupColocatedStations(
     require(minGroupSize >= 2) { "minGroupSize must be >= 2" }
 
     data class BucketKey(val operatorNorm: String, val power: PowerProfile)
-    class Bucket(val key: BucketKey, val anchor: ChargerSite, val members: MutableList<ChargerSite>)
+    data class AddressKey(val bucket: BucketKey, val addressNorm: String, val cityNorm: String)
+    data class GridKey(val bucket: BucketKey, val latCell: Long, val lonCell: Long)
+    class Bucket(val index: Int, val key: BucketKey, val anchor: ChargerSite, val members: MutableList<ChargerSite>)
 
-    val bucketsByKey = HashMap<BucketKey, MutableList<Bucket>>()
+    // Spatial cell covers >= proximityMetres in both axes for all latitudes up to 60° (Portugal is 32°–42°),
+    // so checking the 3x3 neighbourhood guarantees finding every anchor within proximityMetres in O(1).
+    val latStep = maxOf(proximityMetres, 1.0) / 110_574.0
+    val lonStep = latStep * 2.0
+    fun latCellOf(lat: Double): Long = floor(lat / latStep).toLong()
+    fun lonCellOf(lon: Double): Long = floor(lon / lonStep).toLong()
+
+    val addressBuckets = HashMap<AddressKey, MutableList<Bucket>>()
+    val blankAddressGrid = HashMap<GridKey, MutableList<Bucket>>()
+    val allGrid = HashMap<GridKey, MutableList<Bucket>>()
     val bucketOfIndex = arrayOfNulls<Bucket>(sites.size)
+
+    fun nearestGridMatch(
+        grid: HashMap<GridKey, MutableList<Bucket>>,
+        key: BucketKey,
+        site: ChargerSite,
+        latCell: Long,
+        lonCell: Long,
+    ): Bucket? {
+        var best: Bucket? = null
+        for (dLat in -1L..1L) {
+            for (dLon in -1L..1L) {
+                val list = grid[GridKey(key, latCell + dLat, lonCell + dLon)] ?: continue
+                for (bucket in list) {
+                    if (best != null && bucket.index >= best.index) continue
+                    if (metresBetween(bucket.anchor.at, site.at) <= proximityMetres) {
+                        best = bucket
+                    }
+                }
+            }
+        }
+        return best
+    }
 
     for (i in sites.indices) {
         val site = sites[i]
@@ -111,14 +145,43 @@ fun groupColocatedStations(
         val power = site.powerProfile()
         if (opNorm.isEmpty() || power == null) continue
         val key = BucketKey(opNorm, power)
-        val list = bucketsByKey.getOrPut(key) { mutableListOf() }
-        val match = list.firstOrNull { sameStationPlace(it.anchor, site, proximityMetres) }
+        val addrNorm = normalizeLocationToken(site.address)
+        val cityNorm = if (addrNorm.isNotEmpty()) normalizeLocationToken(site.city) else ""
+        val latCell = latCellOf(site.lat)
+        val lonCell = lonCellOf(site.lon)
+
+        val match: Bucket? = if (addrNorm.isNotEmpty()) {
+            var best: Bucket? = null
+            addressBuckets[AddressKey(key, addrNorm, cityNorm)]?.let { list ->
+                for (bucket in list) {
+                    if (metresBetween(bucket.anchor.at, site.at) <= ADDRESS_SANITY_METRES) {
+                        best = bucket
+                        break
+                    }
+                }
+            }
+            val blankMatch = nearestGridMatch(blankAddressGrid, key, site, latCell, lonCell)
+            val currentBest = best
+            if (blankMatch != null && (currentBest == null || blankMatch.index < currentBest.index)) {
+                best = blankMatch
+            }
+            best
+        } else {
+            nearestGridMatch(allGrid, key, site, latCell, lonCell)
+        }
+
         if (match != null) {
             match.members += site
             bucketOfIndex[i] = match
         } else {
-            val created = Bucket(key, site, mutableListOf(site))
-            list += created
+            val created = Bucket(i, key, site, mutableListOf(site))
+            val cellKey = GridKey(key, latCell, lonCell)
+            allGrid.getOrPut(cellKey) { mutableListOf() } += created
+            if (addrNorm.isNotEmpty()) {
+                addressBuckets.getOrPut(AddressKey(key, addrNorm, cityNorm)) { mutableListOf() } += created
+            } else {
+                blankAddressGrid.getOrPut(cellKey) { mutableListOf() } += created
+            }
             bucketOfIndex[i] = created
         }
     }

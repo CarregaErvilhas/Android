@@ -96,4 +96,39 @@ class StationGroupingTest {
         val items = groupColocatedStations(sites)
         assertEquals(listOf("FIRST", "MIDDLE", "SECOND"), items.map { (it as StationListItem.Single).site.id })
     }
+
+    @Test
+    fun groupsMixedBlankAndPopulatedAddressesWithinProximity() {
+        val sites = listOf(
+            site("M1", address = null, lat = 38.72000, lon = -9.14000),
+            site("M2", address = "Rua A", lat = 38.72030, lon = -9.14010),
+            site("M3", address = "Rua B", lat = 38.72040, lon = -9.14020),
+        )
+
+        val items = groupColocatedStations(sites)
+        assertEquals(1, items.size)
+        assertEquals(3, (items[0] as StationListItem.Group).sites.size)
+    }
+
+    @Test
+    fun handlesNationalScaleStationListQuickly() {
+        // 9,000 sites across 3,000 distinct locations (3 per hub) for the same operator and power.
+        val sites = ArrayList<ChargerSite>(9000)
+        for (hub in 0 until 3000) {
+            val lat = 37.0 + (hub / 60) * 0.05
+            val lon = -9.2 + (hub % 60) * 0.05
+            for (k in 0 until 3) {
+                sites += site(
+                    id = "NAT-$hub-$k",
+                    address = "Rua $hub",
+                    city = "Cidade ${hub % 50}",
+                    lat = lat + k * 0.00005,
+                    lon = lon + k * 0.00005,
+                )
+            }
+        }
+        val items = groupColocatedStations(sites)
+        assertEquals(3000, items.size)
+        assertTrue(items.all { it is StationListItem.Group && it.sites.size == 3 })
+    }
 }

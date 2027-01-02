@@ -335,6 +335,18 @@ class DirectUpdater(
         synchronized(lock) { state = state.copy(busy = false, confirm = null) }
     }
 
+    /** Android's installer activity failed to launch: abandon the pending session so a retry can start fresh. */
+    fun confirmFailed() {
+        val staleSession = synchronized(lock) {
+            val id = state.session
+            state = state.copy(busy = false, confirm = null, session = null, failed = true)
+            id
+        }
+        if (staleSession != null) {
+            runCatching { context.packageManager.packageInstaller.abandonSession(staleSession) }
+        }
+    }
+
     companion object {
         const val ACTION_INSTALL_RESULT = "com.ocarroeletrico.uikit.INSTALL_RESULT"
         private const val EXTRA_DEVELOPER_VERIFICATION_FAILURE_REASON = "android.content.pm.extra.DEVELOPER_VERIFICATION_FAILURE_REASON"
