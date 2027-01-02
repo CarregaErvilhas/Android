@@ -31,6 +31,7 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: false
+  queue: max
 jobs:
   version:
     if: github.ref == 'refs/heads/main'
